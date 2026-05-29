@@ -13,7 +13,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 WORKDIR /app
 
 # Copy dependency definitions first (cache layer)
-COPY pyproject.toml ./
+COPY pyproject.toml README.md ./
 
 # Install project dependencies in editable mode (dev extras included)
 RUN pip install --no-cache-dir -e ".[dev]"
