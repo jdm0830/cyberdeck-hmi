@@ -1,0 +1,80 @@
+# CyberDeckOS — Theme Engine
+
+"""Generate Textual CSS (TCSS) from YAML theme configuration."""
+
+from __future__ import annotations
+
+from .models import ThemeConfig
+
+
+def generate_tcss(theme: ThemeConfig) -> str:
+    """Generate a Textual CSS string from a ThemeConfig model.
+
+    Args:
+        theme: Validated theme configuration.
+
+    Returns:
+        A complete TCSS stylesheet string ready to be mounted by the App.
+    """
+    return f"""
+/* CyberDeckOS — Generated Theme CSS */
+
+Screen {{
+    background: {theme.background};
+    color: {theme.text};
+}}
+
+Static {{
+    color: {theme.text};
+}}
+
+Label, RichLog {{
+    color: {theme.text};
+}}
+
+Button {{
+    background: {theme.surface};
+    color: {theme.text};
+    border: {theme.border_style} {theme.border};
+    padding: 1 2;
+}}
+
+Button:hover {{
+    background: {theme.primary};
+    color: {theme.background};
+}}
+
+Button:focus {{
+    background: {theme.primary};
+    color: {theme.background};
+    border: {theme.border_style} {theme.accent_cool};
+}}
+
+Button.-error {{
+    background: {theme.error};
+    color: {theme.background};
+}}
+
+Button.-error:hover {{
+    background: {theme.defcon_red};
+}}
+
+.breadcrumb {{
+    color: {theme.muted};
+    text-style: bold;
+}}
+
+.brand {{
+    color: {theme.accent_cool};
+    text-style: bold;
+}}
+
+.version {{
+    color: {theme.muted};
+}}
+
+.ascii-art {{
+    color: {theme.accent_cool};
+    text-style: bold;
+}}
+"""

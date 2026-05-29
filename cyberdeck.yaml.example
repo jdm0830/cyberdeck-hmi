@@ -1,0 +1,52 @@
+# CyberDeckOS Minimal Configuration Example
+
+meta:
+  name: "CyberDeckOS"
+
+boot:
+  splash:
+    enabled: true
+    duration_ms: 2000
+    logo_text: "CyberDeckOS"
+    logo_subtext: "v1.0.0"
+    spinner: true
+    ascii_art_file: "assets/ascii_logo.txt"
+
+login:
+  enabled: true
+  method: "pin"
+  pin_length: 4
+  max_attempts: 3
+
+display:
+  width: 480
+  height: 320
+  orientation: "landscape"
+  font_scale: 1.2
+
+theme:
+  primary: "#00d4aa"
+  secondary: "#ffb800"
+  background: "#1a1924"
+  surface: "#232130"
+  error: "#ff3366"
+  text: "#cfc9e8"
+  defcon_mode: true
+
+menu:
+  style: "grid"
+  columns: 2
+  items:
+    - id: "htop"
+      label: "System Monitor"
+      icon: "activity"
+      type: "command"
+      exec: "htop"
+      terminal: true
+    - id: "off"
+      label: "Power Off"
+      icon: "power"
+      type: "command"
+      exec: "sudo poweroff"
+      confirm: true
+      confirm_message: "Shut down CyberDeckOS?"
