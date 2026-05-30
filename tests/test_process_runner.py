@@ -26,8 +26,8 @@ class TestProcessRunner:
 
     @pytest.mark.asyncio
     async def test_run_nonexistent_command(self, runner):
-        result = await runner.run("/nonexistent/bin/foo")
-        assert result.returncode != 0
+        with pytest.raises(FileNotFoundError):
+            await runner.run("/nonexistent/bin/foo")
 
     @pytest.mark.asyncio
     async def test_run_with_env(self, runner):

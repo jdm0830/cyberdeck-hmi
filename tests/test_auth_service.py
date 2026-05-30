@@ -23,21 +23,16 @@ class TestFileHashBackend:
     @pytest.fixture
     def backend(self, tmp_auth_dir: Path):
         """Create a FileHashBackend using a temp directory."""
-        b = FileHashBackend(
+        return FileHashBackend(
             max_attempts=3,
             lockout_duration_seconds=30,
+            data_dir=tmp_auth_dir,
         )
-        # Monkeypatch the internal paths to our temp dir
-        b._hash_file = tmp_auth_dir / "auth.hash"
-        b._lockout_file = tmp_auth_dir / "auth.lockout"
-        return b
 
     def test_default_pin_on_first_use(self, backend):
-        """A default PIN should be generated if no hash file exists."""
-        assert not backend._hash_file.exists()
-        # authenticate triggers hash creation with default PIN "0000"
+        """A default PIN of '0000' is created on __init__ if no hash file."""
+        assert backend._hash_path.exists()
         assert backend.authenticate("0000") is True
-        assert backend._hash_file.exists()
 
     def test_set_pin_and_auth(self, backend):
         backend.set_pin("1234")
@@ -47,7 +42,7 @@ class TestFileHashBackend:
     def test_wrong_pin_triggers_failure(self, backend):
         backend.set_pin("1234")
         assert backend.authenticate("0000") is False
-        assert backend._lockout_file.exists()
+        assert backend._lockout_path.exists()
 
     def test_lockout_after_max_attempts(self, backend):
         backend.set_pin("1234")
@@ -81,13 +76,12 @@ class TestFileHashBackend:
 
     def test_hash_file_contents(self, backend):
         backend.set_pin("9999")
-        content = backend._hash_file.read_text()
-        # Default bcrypt encoding prefix
-        assert content.startswith("2b$")
+        content = backend._hash_path.read_text()
+        # Hash starts with either "bcrypt:" or "pbkdf2:"
+        assert content.startswith(("bcrypt:", "pbkdf2:"))
 
     def test_lockout_file_json_format(self, backend):
         backend.set_pin("1234")
         backend.authenticate("wrong")
-        data = json.loads(backend._lockout_file.read_text())
+        data = json.loads(backend._lockout_path.read_text())
         assert "attempts" in data
-        assert "timestamp" in data

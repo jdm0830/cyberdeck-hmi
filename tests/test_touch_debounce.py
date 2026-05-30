@@ -1,6 +1,7 @@
 """Tests for src/services/touch_debounce — gesture classification."""
 
 import pytest
+from dataclasses import FrozenInstanceError
 
 from src.services.touch_debounce import Gesture, TouchDebouncer
 

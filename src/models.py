@@ -122,7 +122,7 @@ class GlobalConfig(BaseModel):
 class KeyboardConfig(BaseModel):
     enabled: bool = True
     layout: Literal["qwerty", "numeric", "compact"] = "qwerty"
-    float: bool = True
+    is_floating: bool = Field(default=True, alias="float")
     height_ratio: float = 0.45
 
 
