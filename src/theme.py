@@ -25,10 +25,12 @@ Screen {{
 }}
 
 Static {{
+    background: {theme.background};
     color: {theme.text};
 }}
 
 Label, RichLog {{
+    background: {theme.background};
     color: {theme.text};
 }}
 
@@ -36,7 +38,7 @@ Button {{
     background: {theme.surface};
     color: {theme.text};
     border: {theme.border_style} {theme.border};
-    padding: 1 2;
+    padding: {' '.join(map(str, theme.button.padding))};
 }}
 
 Button:hover {{
@@ -50,6 +52,11 @@ Button:focus {{
     border: {theme.border_style} {theme.accent_cool};
 }}
 
+Button:active {{
+    background: {theme.secondary};
+    color: {theme.background};
+}}
+
 Button.-error {{
     background: {theme.error};
     color: {theme.background};
@@ -57,6 +64,31 @@ Button.-error {{
 
 Button.-error:hover {{
     background: {theme.defcon_red};
+}}
+
+Button.-error:focus {{
+    background: {theme.error};
+    color: {theme.background};
+    border: {theme.border_style} {theme.defcon_red};
+}}
+
+MenuButton {{
+    background: {theme.surface};
+    color: {theme.text};
+    border: {theme.border_style} {theme.border};
+    height: auto;
+    min-height: {theme.button.min_height};
+    content-align: center middle;
+    padding: {' '.join(map(str, theme.button.padding))};
+}}
+
+MenuButton:focus {{
+    background: {theme.primary};
+    color: {theme.background};
+}}
+
+MenuButton:active {{
+    background: {theme.secondary};
 }}
 
 .breadcrumb {{
@@ -76,5 +108,10 @@ Button.-error:hover {{
 .ascii-art {{
     color: {theme.accent_cool};
     text-style: bold;
+}}
+
+.modal {{
+    align: center middle;
+    background: {theme.background} 80%;
 }}
 """

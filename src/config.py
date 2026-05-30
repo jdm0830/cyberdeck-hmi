@@ -4,10 +4,14 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
+import os
 from pathlib import Path
+from typing import Callable
 
 import yaml
+from pydantic import ValidationError
 
 from .models import Config
 
@@ -41,6 +45,58 @@ def load_config(path: str | Path) -> Config:
     return Config.model_validate(raw)
 
 
+async def watch_config(path: str | Path, callback: Callable[[Config], None]) -> None:
+    """Watch a configuration file for changes and reload on modification.
+
+    Polls the filesystem via ``os.stat()`` every second. When the file's
+    modification time changes the file is reloaded and *callback* is invoked
+    with the new validated :class:`Config`.
+
+    Args:
+        path: Filesystem path to the YAML configuration file.
+        callback: Callable accepting a single :class:`Config` argument.
+
+    Raises:
+        FileNotFoundError: If the configuration file does not exist.
+        ValidationError: If the reloaded YAML does not match the expected schema.
+    """
+    path = Path(path)
+    if not path.exists():
+        raise FileNotFoundError(f"Configuration file not found: {path}")
+
+    last_mtime: float | None = None
+
+    while True:
+        try:
+            stat = os.stat(path)
+            current_mtime = stat.st_mtime
+        except OSError as exc:
+            logger.warning("Failed to stat config file %s: %s", path, exc)
+            await asyncio.sleep(1)
+            continue
+
+        if last_mtime is None:
+            last_mtime = current_mtime
+        elif current_mtime != last_mtime:
+            logger.info("Config file changed (%s), reloading...", path)
+            try:
+                new_config = load_config(path)
+            except Exception as exc:
+                logger.error("Failed to reload config: %s", exc)
+            else:
+                last_mtime = current_mtime
+                try:
+                    callback(new_config)
+                except Exception as exc:
+                    logger.error(
+                        "Config reload callback raised %s: %s",
+                        type(exc).__name__,
+                        exc,
+                    )
+
+        await asyncio.sleep(1)
+
+
 def config_path_resolver() -> Path:
     """Resolve the configuration file path from environment or defaults.
 
@@ -50,8 +106,6 @@ def config_path_resolver() -> Path:
         3. /etc/cyberdeck/cyberdeck.yaml
         4. Fallback to a bundled minimal config
     """
-    import os
-
     if env_path := os.getenv("CYBERDECK_CONFIG"):
         return Path(env_path)
 
