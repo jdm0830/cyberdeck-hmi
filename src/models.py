@@ -4,24 +4,38 @@
 
 from __future__ import annotations
 
-from typing import Literal
+from typing import ClassVar, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
-class FontConfig(BaseModel):
+class _Base(BaseModel):
+    """Shared base enabling population by either the Python field name or its alias.
+
+    Pydantic v2 defaults to ``populate_by_name=False``, which means a field
+    declared with an ``alias`` can *only* be set via the alias. That silently
+    drops values passed by the Python field name (e.g. ``DisplayConfig(width=…)``
+    works but ``DisplayConfig(resolution_width=…)`` falls back to the default).
+    Enabling it on a shared base keeps YAML aliases working while also letting
+    Python callers and tests use the field names.
+    """
+
+    model_config = ConfigDict(populate_by_name=True)
+
+
+class FontConfig(_Base):
     default: str = "ibm-plex-mono"
     size_header: int = 18
     size_body: int = 14
     size_small: int = 12
 
 
-class ButtonConfig(BaseModel):
+class ButtonConfig(_Base):
     padding: list[int] = Field(default_factory=lambda: [1, 2])
     min_height: int = 3
 
 
-class ThemeConfig(BaseModel):
+class ThemeConfig(_Base):
     primary: str = "#00d4aa"
     secondary: str = "#ffb800"
     background: str = "#1a1924"
@@ -43,7 +57,7 @@ class ThemeConfig(BaseModel):
     defcon_mode: bool = True
 
 
-class DisplayConfig(BaseModel):
+class DisplayConfig(_Base):
     resolution_width: int = Field(default=480, alias="width")
     resolution_height: int = Field(default=320, alias="height")
     orientation: Literal["landscape", "portrait"] = "landscape"
@@ -54,7 +68,7 @@ class DisplayConfig(BaseModel):
     auto_hide_cursor: bool = True
 
 
-class SplashConfig(BaseModel):
+class SplashConfig(_Base):
     enabled: bool = True
     duration_ms: int = 2000
     logo_text: str = "CyberDeckOS"
@@ -64,11 +78,11 @@ class SplashConfig(BaseModel):
     ascii_art_file: str | None = None
 
 
-class BootConfig(BaseModel):
+class BootConfig(_Base):
     splash: SplashConfig = Field(default_factory=SplashConfig)
 
 
-class AuthConfig(BaseModel):
+class AuthConfig(_Base):
     enabled: bool = True
     method: Literal["pin", "password", "none"] = "pin"
     max_attempts: int = 3
@@ -80,7 +94,7 @@ class AuthConfig(BaseModel):
     ascii_art_file: str | None = None
 
 
-class MenuItem(BaseModel):
+class MenuItem(_Base):
     id: str
     label: str
     icon: str = ""
@@ -96,8 +110,24 @@ class MenuItem(BaseModel):
     action: str | None = None
     items: list[MenuItem] = Field(default_factory=list)
 
+    # Guard against pathologically deep menu trees: a 320px-tall screen can
+    # only show a handful of levels, and unbounded recursion risks stack
+    # exhaustion during validation/rendering. Config is author-controlled so
+    # this is purely defensive.
+    MAX_DEPTH: ClassVar[int] = 10
 
-class MenuConfig(BaseModel):
+    @model_validator(mode="after")
+    def _check_depth(self) -> MenuItem:
+        def depth(item: MenuItem, level: int) -> int:
+            if level > MenuItem.MAX_DEPTH:
+                raise ValueError(f"Menu nesting exceeds maximum depth of {MenuItem.MAX_DEPTH}")
+            return max((depth(child, level + 1) for child in item.items), default=level)
+
+        depth(self, 1)
+        return self
+
+
+class MenuConfig(_Base):
     style: Literal["grid", "list", "sidebar"] = "grid"
     columns: int = 2
     show_icons: bool = True
@@ -107,26 +137,26 @@ class MenuConfig(BaseModel):
     items: list[MenuItem] = Field(default_factory=list)
 
 
-class OnLaunchConfig(BaseModel):
+class OnLaunchConfig(_Base):
     flash_message: bool = True
     show_terminal: bool = False
     confirm_exit: bool = True
 
 
-class GlobalConfig(BaseModel):
+class GlobalConfig(_Base):
     env: dict[str, str] = Field(default_factory=dict)
     working_directory: str | None = None
     on_launch: OnLaunchConfig = Field(default_factory=OnLaunchConfig)
 
 
-class KeyboardConfig(BaseModel):
+class KeyboardConfig(_Base):
     enabled: bool = True
     layout: Literal["qwerty", "numeric", "compact"] = "qwerty"
     is_floating: bool = Field(default=True, alias="float")
     height_ratio: float = 0.45
 
 
-class Config(BaseModel):
+class Config(_Base):
     meta: dict = Field(default_factory=dict)
     boot: BootConfig = Field(default_factory=BootConfig)
     login: AuthConfig = Field(default_factory=AuthConfig)

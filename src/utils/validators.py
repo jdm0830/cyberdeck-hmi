@@ -7,9 +7,7 @@ def is_valid_hex_color(color: str) -> bool:
     if not isinstance(color, str) or not color.startswith("#"):
         return False
     digits = color[1:]
-    return bool(
-        len(digits) in (3, 6) and all(ch in "0123456789abcdefABCDEF" for ch in digits)
-    )
+    return bool(len(digits) in (3, 6) and all(ch in "0123456789abcdefABCDEF" for ch in digits))
 
 
 def expand_env_vars(value: str) -> str:

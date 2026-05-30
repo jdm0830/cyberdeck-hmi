@@ -3,12 +3,9 @@ FROM python:3.12-slim-bookworm
 LABEL org.opencontainers.image.title="CyberDeckOS Dev"
 LABEL org.opencontainers.image.description="Development container for CyberDeckOS TUI"
 
-# Install system dependencies for Textual and terminal emulation
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    git \
-    build-essential \
-    libgpm-dev \
-    && rm -rf /var/lib/apt/lists/*
+# No system build tools are required: textual, pyyaml and pydantic all ship as
+# pure-Python / manylinux wheels. (Previously this installed git +
+# build-essential + libgpm-dev — ~200MB of unused compiler toolchain.)
 
 WORKDIR /app
 

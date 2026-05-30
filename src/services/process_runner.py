@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import logging
 import os
 import shlex
@@ -33,6 +34,7 @@ class ProcessResult:
     stderr: str
     command: str
     duration_ms: int
+    truncated: bool = False
 
 
 class ProcessRunner:
@@ -50,6 +52,43 @@ class ProcessRunner:
         merged.update(env)
         return merged
 
+    # Default cap on captured output (1 MiB). On low-RAM cyberdeck hardware an
+    # unbounded command (e.g. ``cat /dev/zero``) would otherwise exhaust memory.
+    DEFAULT_MAX_OUTPUT_BYTES = 1024 * 1024
+
+    async def _read_capped(
+        self,
+        reader: asyncio.StreamReader | None,
+        cap: int,
+        proc: asyncio.subprocess.Process,
+    ) -> tuple[bytes, bool]:
+        """Read from *reader* up to *cap* bytes; return (data, truncated).
+
+        On overflow the child process is killed immediately. This is essential:
+        if we simply stopped reading one stream while the process kept producing
+        output, its pipe buffer would fill, the process would block on write, and
+        a concurrent read of the *other* stream would never see EOF — a deadlock.
+        Killing closes both pipes so the sibling read can finish.
+        """
+        if reader is None:
+            return b"", False
+        chunks: list[bytes] = []
+        total = 0
+        truncated = False
+        while True:
+            chunk = await reader.read(65536)
+            if not chunk:
+                break
+            if total + len(chunk) > cap:
+                chunks.append(chunk[: cap - total])
+                truncated = True
+                with contextlib.suppress(ProcessLookupError):
+                    proc.kill()
+                break
+            chunks.append(chunk)
+            total += len(chunk)
+        return b"".join(chunks), truncated
+
     async def run(
         self,
         command: str,
@@ -58,6 +97,7 @@ class ProcessRunner:
         working_directory: str | None = None,
         env: dict[str, str] | None = None,
         capture_output: bool = True,
+        max_output_bytes: int | None = None,
     ) -> ProcessResult:
         """Execute *command* asynchronously and return its result.
 
@@ -81,6 +121,10 @@ class ProcessRunner:
         """
         merged_env = self._merge_env(env)
         args = shlex.split(command)
+        if not args:
+            raise ValueError("Cannot run an empty command")
+        cap = max_output_bytes if max_output_bytes is not None else self.DEFAULT_MAX_OUTPUT_BYTES
+        truncated = False
         start = time.monotonic()
 
         if terminal:
@@ -99,9 +143,13 @@ class ProcessRunner:
                 ),
             )
             if capture_output:
-                stdout_bytes, stderr_bytes = await loop.run_in_executor(
-                    None, proc.communicate
-                )
+                stdout_bytes, stderr_bytes = await loop.run_in_executor(None, proc.communicate)
+                if len(stdout_bytes) > cap:
+                    stdout_bytes = stdout_bytes[:cap]
+                    truncated = True
+                if len(stderr_bytes) > cap:
+                    stderr_bytes = stderr_bytes[:cap]
+                    truncated = True
             else:
                 await loop.run_in_executor(None, proc.wait)
                 stdout_bytes = b""
@@ -116,7 +164,15 @@ class ProcessRunner:
                 env=merged_env,
             )
             if capture_output:
-                stdout_bytes, stderr_bytes = await proc.communicate()
+                # Read both streams concurrently so a full pipe on one never
+                # blocks draining the other; _read_capped kills the process on
+                # overflow which unblocks the sibling read.
+                (stdout_bytes, t_out), (stderr_bytes, t_err) = await asyncio.gather(
+                    self._read_capped(proc.stdout, cap, proc),
+                    self._read_capped(proc.stderr, cap, proc),
+                )
+                truncated = t_out or t_err
+                await proc.wait()
             else:
                 await proc.wait()
                 stdout_bytes = b""
@@ -130,6 +186,7 @@ class ProcessRunner:
             stderr=stderr_bytes.decode("utf-8", errors="replace"),
             command=command,
             duration_ms=duration_ms,
+            truncated=truncated,
         )
 
     async def run_detached(
@@ -155,6 +212,8 @@ class ProcessRunner:
         """
         merged_env = self._merge_env(env)
         args = shlex.split(command)
+        if not args:
+            raise ValueError("Cannot run an empty command")
         loop = asyncio.get_running_loop()
         return await loop.run_in_executor(
             None,

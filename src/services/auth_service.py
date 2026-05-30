@@ -132,7 +132,7 @@ class FileHashBackend(AuthBackend):
         if not self._lockout_path.exists():
             return {}
         try:
-            with open(self._lockout_path, "r", encoding="utf-8") as fh:
+            with open(self._lockout_path, encoding="utf-8") as fh:
                 return json.load(fh)
         except (json.JSONDecodeError, OSError):
             return {}
@@ -149,8 +149,16 @@ class FileHashBackend(AuthBackend):
     # ------------------------------------------------------------------ #
 
     def set_pin(self, pin: str) -> None:
-        """Overwrite the stored hash with a new PIN."""
-        self._hash_path.write_text(self._hash_pin(pin), encoding="utf-8")
+        """Overwrite the stored hash with a new PIN, atomically.
+
+        The hash file is the sole credential store; a non-atomic write that is
+        interrupted (e.g. power loss on the cyberdeck) would corrupt it and lock
+        the user out permanently. Write to a temp file then ``os.replace`` so the
+        on-disk hash is always either the old or the new value, never partial.
+        """
+        tmp = self._hash_path.with_suffix(".tmp")
+        tmp.write_text(self._hash_pin(pin), encoding="utf-8")
+        os.replace(tmp, self._hash_path)
 
     def authenticate(self, credential: str) -> bool:
         """Validate the supplied credential."""
@@ -175,11 +183,22 @@ class FileHashBackend(AuthBackend):
         if not data:
             return False, 0
 
-        ts = data.get("timestamp", 0)
+        ts = data.get("timestamp")
+        if ts is None:
+            # Failures recorded but lockout not yet reached: not locked, and the
+            # counter must be preserved so it can still accumulate to the max.
+            return False, 0
+
         elapsed = int(time.time() - ts)
         remaining = self.lockout_duration_seconds - elapsed
         if remaining > 0:
             return True, remaining
+
+        # An actual lockout has expired. Clear the stale counter so the next
+        # failed attempt starts a fresh count; otherwise the persisted
+        # ``attempts`` (already >= max_attempts) would re-trigger lockout on a
+        # single guess.
+        self._lockout_path.unlink(missing_ok=True)
         return False, 0
 
     def record_failure(self) -> None:
@@ -199,5 +218,6 @@ class FileHashBackend(AuthBackend):
 
     def record_success(self) -> None:
         """Clear any existing failure / lockout state."""
-        if self._lockout_path.exists():
-            self._lockout_path.unlink()
+        # ``missing_ok=True`` avoids a TOCTOU race where the file disappears
+        # between an exists() check and unlink() (e.g. concurrent success).
+        self._lockout_path.unlink(missing_ok=True)

@@ -1,8 +1,5 @@
 """Tests for src/services/process_runner — async process execution."""
 
-import asyncio
-import time
-
 import pytest
 
 from src.services.process_runner import ProcessResult, ProcessRunner
@@ -60,6 +57,34 @@ class TestProcessRunner:
         result = await runner.run("echo terminal-test", terminal=True)
         assert result.returncode == 0
         assert "terminal-test" in result.stdout
+
+    @pytest.mark.asyncio
+    async def test_empty_command_raises(self, runner):
+        """NEW-16/TEST-03: an empty command must raise, not pass [] to exec."""
+        with pytest.raises(ValueError):
+            await runner.run("")
+
+    @pytest.mark.asyncio
+    async def test_malformed_command_raises(self, runner):
+        """TEST-03: an unbalanced-quote command surfaces a ValueError."""
+        with pytest.raises(ValueError):
+            await runner.run('echo "unterminated')
+
+    @pytest.mark.asyncio
+    async def test_output_is_capped(self, runner):
+        """NEW-15: capture is bounded; a runaway producer is truncated + killed."""
+        result = await runner.run(
+            "python3 -c \"import sys; sys.stdout.write('A' * 5_000_000)\"",
+            max_output_bytes=1000,
+        )
+        assert len(result.stdout) <= 1000
+        assert result.truncated is True
+
+    @pytest.mark.asyncio
+    async def test_small_output_not_truncated(self, runner):
+        result = await runner.run("echo small", max_output_bytes=1000)
+        assert result.truncated is False
+        assert "small" in result.stdout
 
 
 class TestProcessResult:

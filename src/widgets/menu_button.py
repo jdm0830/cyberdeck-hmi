@@ -4,7 +4,10 @@
 
 from __future__ import annotations
 
-from textual.containers import Horizontal, Vertical
+import contextlib
+
+from textual.app import RenderResult
+from textual.css.query import NoMatches
 from textual.reactive import reactive
 from textual.widget import Widget
 from textual.widgets import Button, Static
@@ -13,7 +16,10 @@ from textual.widgets import Button, Static
 class MenuButton(Button):
     """Large tappable button optimised for resistive touchscreens.
 
-    Minimum height is 3 cells with centred text and generous horizontal padding.
+    This subclass intentionally adds no behaviour over :class:`Button`. It
+    exists purely so the theme TCSS can target ``MenuButton`` by type selector
+    (giving menu buttons their min-height/padding/centred styling) without
+    affecting every other :class:`Button` in the app. Do not "simplify" it away.
     """
 
     def __init__(
@@ -39,15 +45,9 @@ class MenuButton(Button):
 class Toast(Widget):
     """A temporary flash message overlay that auto-dismisses.
 
-    Attributes:
-        message: The text to display.
-        severity: One of ``info``, ``warning``, or ``error``.
-        dismiss_seconds: Time before the toast disappears.
+    Mount this as a child of a Screen or Container, call :meth:`push`,
+    and it removes itself after ``dismiss_seconds``.
     """
-
-    message: reactive[str] = reactive("")
-    severity: reactive[str] = reactive("info")
-    dismiss_seconds: int = 2
 
     DEFAULT_CSS = """
     Toast {
@@ -56,36 +56,49 @@ class Toast(Widget):
         height: auto;
         layer: overlay;
         margin: 1 2;
+        background: $surface;
+        border: round $border;
+        padding: 1 2;
     }
     Toast.info { color: $text; }
     Toast.warning { color: $secondary; }
     Toast.error { color: $error; }
-    Toast > Static {
-        content-align: center middle;
-        height: auto;
-        padding: 1 2;
-    }
     """
 
     def __init__(
         self,
         message: str = "",
         severity: str = "info",
-        *,
-        name: str | None = None,
-        id: str | None = None,
-        classes: str | None = None,
-        disabled: bool = False,
+        dismiss_seconds: float = 2.0,
+        **kwargs,
     ) -> None:
-        super().__init__(name=name, id=id, classes=classes, disabled=disabled)
-        self.message = message
-        self.severity = severity
+        super().__init__(**kwargs)
+        self._message = message
+        self._severity = severity
+        self._dismiss_seconds = dismiss_seconds
+        self.classes = f"{self._severity}"
 
     def compose(self):
-        yield Static(self.message)
+        yield Static(self._message)
 
     def on_mount(self) -> None:
-        self.set_timer(self.dismiss_seconds, self.remove)
+        self.set_timer(self._dismiss_seconds, self._safe_remove)
+
+    def _safe_remove(self) -> None:
+        if self.is_mounted:
+            self.remove()
+
+    @classmethod
+    def push(
+        cls,
+        parent: Widget,
+        message: str,
+        severity: str = "info",
+        dismiss_seconds: float = 2.0,
+    ) -> None:
+        """Mount a toast on *parent* and auto-remove it."""
+        toast = cls(message=message, severity=severity, dismiss_seconds=dismiss_seconds)
+        parent.mount(toast)
 
 
 class ScrollIndicator(Widget):
@@ -104,25 +117,13 @@ class ScrollIndicator(Widget):
         width: 100%;
         height: auto;
         content-align: center middle;
-        color: $muted;
+        color: $text-muted;
     }
     """
 
-    def compose(self):
-        yield Static("")
-
-    def watch_show_up(self) -> None:
-        self._render()
-
-    def watch_show_down(self) -> None:
-        self._render()
-
-    def update(self, *, show_up: bool, show_down: bool) -> None:
-        """Update visibility of the arrows."""
-        self.show_up = show_up
-        self.show_down = show_down
-
-    def _render(self) -> None:
+    def render(self) -> RenderResult:
+        # Textual's render hook is render(), not _render(); the latter was never
+        # called so the indicator displayed nothing.
         text = ""
         if self.show_up:
             text += "▲"
@@ -130,7 +131,19 @@ class ScrollIndicator(Widget):
             text += "  "
         if self.show_down:
             text += "▼"
-        self.query_one(Static).update(text)
+        return text
+
+    def watch_show_up(self) -> None:
+        self.refresh()
+
+    def watch_show_down(self) -> None:
+        self.refresh()
+
+    def update(self, *, show_up: bool, show_down: bool) -> None:
+        """Update visibility of the arrows."""
+        self.show_up = show_up
+        self.show_down = show_down
+        self.refresh()
 
 
 class Breadcrumb(Widget):
@@ -166,7 +179,14 @@ class Breadcrumb(Widget):
         yield Static(self._render_text())
 
     def watch_items(self) -> None:
-        self.query_one(Static).update(self._render_text())
+        # NoMatches before compose() runs; the initial text is rendered there.
+        with contextlib.suppress(NoMatches):
+            self.query_one(Static).update(self._render_text())
+
+    @property
+    def text(self) -> str:
+        """The rendered breadcrumb trail, e.g. ``Home > Tools`` (public API)."""
+        return self._render_text()
 
     def _render_text(self) -> str:
         return self.separator.join(self.items)

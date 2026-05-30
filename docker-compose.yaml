@@ -5,11 +5,31 @@ services:
       dockerfile: Dockerfile
     volumes:
       - .:/app
+      # X11 socket for windowed-mode rendering. On a headless host / WSL2
+      # without X11, drop this line (and the DISPLAY env) and run tests instead.
+      # The host may also need `xhost +local:` before `make dev`.
       - /tmp/.X11-unix:/tmp/.X11-unix:rw
     environment:
       - PYTHONUNBUFFERED=1
       - PYTHONDONTWRITEBYTECODE=1
       - DISPLAY=${DISPLAY:-:0}
+    stdin_open: true
+    tty: true
+    command: python -m src.main --config ./cyberdeck.yaml.example --windowed
+
+  # Run the app live at the 3.5" device grid. The TUI fills the terminal, so
+  # for a true 480x320 look, size your terminal window to ~60x20 cells first
+  # (the screenshots in docs/screenshots/ are rendered at exactly that grid).
+  deck:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    volumes:
+      - .:/app
+    environment:
+      - PYTHONUNBUFFERED=1
+      - PYTHONDONTWRITEBYTECODE=1
+      - TERM=xterm-256color
     stdin_open: true
     tty: true
     command: python -m src.main --config ./cyberdeck.yaml.example --windowed
@@ -23,4 +43,6 @@ services:
     environment:
       - PYTHONUNBUFFERED=1
       - PYTHONDONTWRITEBYTECODE=1
+      # Textual needs a terminal type to initialise its renderer under pytest.
+      - TERM=xterm-256color
     command: pytest tests/ -v

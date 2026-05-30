@@ -6,6 +6,7 @@ import logging
 import sys
 
 from .app import CyberDeckApp
+from .config import config_path_resolver
 
 
 def main() -> int:
@@ -15,8 +16,11 @@ def main() -> int:
     )
     parser.add_argument(
         "--config",
-        default="/etc/cyberdeck/cyberdeck.yaml",
-        help="Path to cyberdeck.yaml configuration file",
+        default=None,
+        help=(
+            "Path to cyberdeck.yaml. If omitted, resolves $CYBERDECK_CONFIG, "
+            "then ~/.config/cyberdeck/cyberdeck.yaml, then /etc/cyberdeck/cyberdeck.yaml"
+        ),
     )
     parser.add_argument(
         "--windowed",
@@ -40,7 +44,8 @@ def main() -> int:
     else:
         logging.basicConfig(level=logging.WARNING)
 
-    app = CyberDeckApp(config_path=args.config, windowed=args.windowed)
+    config_path = args.config or str(config_path_resolver())
+    app = CyberDeckApp(config_path=config_path, windowed=args.windowed)
     app.run()
     return 0
 

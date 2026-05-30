@@ -1,0 +1,24 @@
+meta:
+  name: "CyberDeckOS"
+
+login:
+  enabled: false
+
+menu:
+  style: grid
+  columns: 2
+  items:
+    - id: hello
+      label: "Say Hello"
+      type: command
+      exec: "echo Hello from CyberDeckOS"
+    - id: date
+      label: "Show Date"
+      type: command
+      exec: "date"
+    - id: "off"
+      label: "Power Off"
+      type: command
+      exec: "echo 'pretend poweroff'"
+      confirm: true
+      confirm_message: "Shut down CyberDeckOS?"

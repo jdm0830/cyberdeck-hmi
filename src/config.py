@@ -7,11 +7,10 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
+from collections.abc import Callable
 from pathlib import Path
-from typing import Callable
 
 import yaml
-from pydantic import ValidationError
 
 from .models import Config
 
@@ -36,7 +35,7 @@ def load_config(path: str | Path) -> Config:
     if not path.exists():
         raise FileNotFoundError(f"Configuration file not found: {path}")
 
-    with open(path, "r", encoding="utf-8") as fh:
+    with open(path, encoding="utf-8") as fh:
         raw = yaml.safe_load(fh)
 
     if raw is None:
@@ -51,6 +50,11 @@ async def watch_config(path: str | Path, callback: Callable[[Config], None]) -> 
     Polls the filesystem via ``os.stat()`` every second. When the file's
     modification time changes the file is reloaded and *callback* is invoked
     with the new validated :class:`Config`.
+
+    Intended to be run as a Textual worker (``app.run_worker``): cancelling the
+    worker raises :class:`asyncio.CancelledError` out of the ``asyncio.sleep``
+    below — which is *not* caught here — so the loop exits cleanly on app
+    shutdown.
 
     Args:
         path: Filesystem path to the YAML configuration file.

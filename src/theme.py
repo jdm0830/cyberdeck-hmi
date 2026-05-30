@@ -38,7 +38,7 @@ Button {{
     background: {theme.surface};
     color: {theme.text};
     border: {theme.border_style} {theme.border};
-    padding: {' '.join(map(str, theme.button.padding))};
+    padding: {" ".join(map(str, theme.button.padding))};
 }}
 
 Button:hover {{
@@ -50,11 +50,6 @@ Button:focus {{
     background: {theme.primary};
     color: {theme.background};
     border: {theme.border_style} {theme.accent_cool};
-}}
-
-Button:active {{
-    background: {theme.secondary};
-    color: {theme.background};
 }}
 
 Button.-error {{
@@ -79,16 +74,12 @@ MenuButton {{
     height: auto;
     min-height: {theme.button.min_height};
     content-align: center middle;
-    padding: {' '.join(map(str, theme.button.padding))};
+    padding: {" ".join(map(str, theme.button.padding))};
 }}
 
 MenuButton:focus {{
     background: {theme.primary};
     color: {theme.background};
-}}
-
-MenuButton:active {{
-    background: {theme.secondary};
 }}
 
 .breadcrumb {{

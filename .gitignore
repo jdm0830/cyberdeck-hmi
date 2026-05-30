@@ -22,6 +22,12 @@ htmlcov/
 .coverage
 .pytest_cache/
 
+# Linter cache
+.ruff_cache/
+
+# Derived screenshot PNGs (SVGs under docs/screenshots/ are the source)
+docs/screenshots/*.png
+
 # Virtual environments
 venv/
 .venv/

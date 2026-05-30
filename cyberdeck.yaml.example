@@ -33,20 +33,70 @@ theme:
   text: "#cfc9e8"
   defcon_mode: true
 
+global:
+  # Environment variables injected into every launched command.
+  env:
+    PYTHONUNBUFFERED: "1"
+  # Default working directory for launched commands (null = inherit).
+  working_directory: null
+  on_launch:
+    flash_message: true
+    show_terminal: false
+    confirm_exit: true
+
+keyboard:
+  enabled: true
+  layout: "qwerty"        # "qwerty" | "numeric" | "compact"
+  float: true             # overlay rather than push content
+  height_ratio: 0.45      # fraction of screen height when active
+
 menu:
   style: "grid"
   columns: 2
+  # OMIT 'items' entirely to get the full built-in Flipper-style menu:
+  #   Get Started (how-to)  ·  Explore (radio/wifi/net/bluetooth/pentest/system)
+  #   Settings (System Info · Display brightness · Input Device remap)  ·  Power
+  #
+  # Internal actions: "screen:NAME" pushes a built-in screen
+  #   (welcome | sysinfo | display | input). Below is a small custom example;
+  #   delete it to use the built-in menu.
   items:
-    - id: "htop"
-      label: "System Monitor"
-      icon: "activity"
-      type: "command"
-      exec: "htop"
-      terminal: true
-    - id: "off"
-      label: "Power Off"
-      icon: "power"
-      type: "command"
-      exec: "sudo poweroff"
-      confirm: true
-      confirm_message: "Shut down CyberDeckOS?"
+    - id: "get-started"
+      label: "Get Started"
+      icon: "👋"
+      type: "internal"
+      action: "screen:welcome"
+    - id: "settings"
+      label: "Settings"
+      icon: "⚙"
+      type: "submenu"
+      items:
+        - id: "sysinfo"
+          label: "System Info"
+          type: "internal"
+          action: "screen:sysinfo"
+        - id: "display"
+          label: "Display"
+          type: "internal"
+          action: "screen:display"
+        - id: "input"
+          label: "Input Device"
+          type: "internal"
+          action: "screen:input"      # ESP32-C3 (A5E) remap editor
+    - id: "power"
+      label: "Power"
+      icon: "⏻"
+      type: "submenu"
+      items:
+        - id: "reboot"
+          label: "Reboot"
+          type: "command"
+          exec: "sudo reboot"
+          confirm: true
+          confirm_message: "Reboot the system?"
+        - id: "off"
+          label: "Power Off"
+          type: "command"
+          exec: "sudo poweroff"
+          confirm: true
+          confirm_message: "Shut down CyberDeckOS?"

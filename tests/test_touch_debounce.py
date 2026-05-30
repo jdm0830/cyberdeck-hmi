@@ -1,9 +1,10 @@
 """Tests for src/services/touch_debounce — gesture classification."""
 
-import pytest
 from dataclasses import FrozenInstanceError
 
-from src.services.touch_debounce import Gesture, TouchDebouncer
+import pytest
+
+from src.services.touch_debounce import TouchDebouncer
 
 
 class TestTouchDebouncer:
@@ -71,7 +72,7 @@ class TestTouchDebouncer:
 
     def test_should_ignore_event(self, debouncer):
         debouncer.on_mouse_down(0, 0, 1, 100.0)
-        assert debouncer.should_ignore_event(110.0) is True   # 10ms < 50ms
+        assert debouncer.should_ignore_event(110.0) is True  # 10ms < 50ms
         assert debouncer.should_ignore_event(200.0) is False  # 100ms > 50ms
 
     def test_mouse_up_without_down(self, debouncer):

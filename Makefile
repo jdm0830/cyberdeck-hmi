@@ -9,6 +9,15 @@ build: ## Build the Docker dev image
 dev: ## Run the app in windowed dev mode (live source mount)
 	docker compose run --rm dev
 
+deck: ## Run windowed at the 3.5in device grid (60x20) inside Docker
+	docker compose run --rm -e COLUMNS=60 -e LINES=20 deck
+
+screenshots: ## Render device-size SVG screenshots in Docker (docs/screenshots)
+	docker compose run --rm dev python scripts/screenshot.py 60 20
+
+native-screenshots: ## Same, natively (.venv)
+	.venv/bin/python scripts/screenshot.py 60 20
+
 test: ## Run pytest inside Docker
 	docker compose run --rm dev pytest tests/ -v
 
@@ -16,10 +25,10 @@ test-%: ## Run a specific test file, e.g. make test-auth
 	docker compose run --rm dev pytest tests/test_$*.py -v
 
 lint: ## Run ruff linter (inside Docker)
-	docker compose run --rm dev ruff check src/ tests/
+	docker compose run --rm dev ruff check src/ tests/ cyberdeck_input/
 
 format: ## Auto-format with ruff (inside Docker)
-	docker compose run --rm dev ruff format src/ tests/
+	docker compose run --rm dev ruff format src/ tests/ cyberdeck_input/
 
 clean: ## Remove __pycache__, build artifacts
 	find src tests -type d -name __pycache__ -exec rm -rf {} + 2>/dev/null || true

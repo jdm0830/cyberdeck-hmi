@@ -1,6 +1,8 @@
 """Tests for src/models — Pydantic configuration models."""
 
 import pytest
+from pydantic import ValidationError
+
 from src.models import Config, MenuItem, ThemeConfig
 
 
@@ -33,6 +35,59 @@ class TestConfigDefaults:
         assert c.display.resolution_width == 480
         assert c.display.resolution_height == 320
         assert c.display.orientation == "landscape"
+
+
+class TestAliasPopulation:
+    """LOGIC-04/05 regression: aliased fields must accept BOTH the YAML alias
+    and the Python field name (populate_by_name)."""
+
+    def test_display_by_field_name(self):
+        from src.models import DisplayConfig
+
+        d = DisplayConfig(resolution_width=800, resolution_height=600)
+        assert (d.resolution_width, d.resolution_height) == (800, 600)
+
+    def test_display_by_yaml_alias(self):
+        from src.models import DisplayConfig
+
+        d = DisplayConfig.model_validate({"width": 800, "height": 600})
+        assert (d.resolution_width, d.resolution_height) == (800, 600)
+
+    def test_keyboard_is_floating_by_field_name(self):
+        from src.models import KeyboardConfig
+
+        assert KeyboardConfig(is_floating=False).is_floating is False
+
+    def test_keyboard_float_by_alias(self):
+        from src.models import KeyboardConfig
+
+        assert KeyboardConfig.model_validate({"float": False}).is_floating is False
+
+    def test_global_by_field_name(self):
+        c = Config(global_={"working_directory": "/srv"})
+        assert c.global_.working_directory == "/srv"
+
+    def test_global_by_alias(self):
+        c = Config.model_validate({"global": {"working_directory": "/srv"}})
+        assert c.global_.working_directory == "/srv"
+
+
+class TestMenuDepthLimit:
+    """NEW-18: pathologically deep menu trees are rejected at validation."""
+
+    @staticmethod
+    def _nest(levels: int) -> dict:
+        node = {"id": "leaf", "label": "L", "type": "command"}
+        for i in range(levels):
+            node = {"id": f"s{i}", "label": "S", "type": "submenu", "items": [node]}
+        return node
+
+    def test_reasonable_depth_ok(self):
+        MenuItem.model_validate(self._nest(8))
+
+    def test_excessive_depth_rejected(self):
+        with pytest.raises(ValidationError):
+            MenuItem.model_validate(self._nest(25))
 
 
 class TestMenuItem:
@@ -80,7 +135,7 @@ class TestThemeConfig:
         assert t.border_style == "round"
 
     def test_invalid_colour_passes_anyway(self):
-        """Colmants: Pydantic does not validate hex by default; we keep it lenient."""
+        """Colours: Pydantic does not validate hex by default; we keep it lenient."""
         t = ThemeConfig(text="not-a-color")
         assert t.text == "not-a-color"
 

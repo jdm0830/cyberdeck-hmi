@@ -6,6 +6,7 @@ from __future__ import annotations
 
 from textual.app import ComposeResult
 from textual.containers import Grid, Vertical
+from textual.css.query import NoMatches
 from textual.message import Message
 from textual.reactive import reactive
 from textual.widget import Widget
@@ -115,7 +116,11 @@ class PinPad(Widget):
 
     def watch_value(self) -> None:
         """Update the display when ``value`` changes."""
-        display = self.query_one("#pin-display", Static)
+        try:
+            display = self.query_one("#pin-display", Static)
+        except NoMatches:
+            # Not composed yet; compose() renders the initial display.
+            return
         display.update(self._render_display())
 
     def _render_display(self) -> str:
@@ -126,7 +131,7 @@ class PinPad(Widget):
             PIN entry state.
         """
         filled = "\u25cf"  # ●
-        empty = "\u25cb"   # ○
+        empty = "\u25cb"  # ○
         chars = [filled if i < len(self.value) else empty for i in range(self.max_length)]
         return " ".join(chars)
 

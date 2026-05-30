@@ -1,6 +1,5 @@
 """Tests for src/utils/paths and src/utils/validators."""
 
-import os
 from pathlib import Path
 
 import pytest

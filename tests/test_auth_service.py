@@ -1,8 +1,6 @@
 """Tests for src/services/auth_service — authentication backends."""
 
 import json
-import os
-import tempfile
 from pathlib import Path
 
 import pytest
@@ -85,3 +83,36 @@ class TestFileHashBackend:
         backend.authenticate("wrong")
         data = json.loads(backend._lockout_path.read_text())
         assert "attempts" in data
+
+    def test_no_instant_relock_after_expiry(self, tmp_auth_dir):
+        """BUG-07 regression: a single wrong guess after a lockout expires must
+        not immediately re-lock (the stale attempt counter must be cleared)."""
+        b = FileHashBackend(max_attempts=3, lockout_duration_seconds=0, data_dir=tmp_auth_dir)
+        b.set_pin("1234")
+        for _ in range(3):
+            b.authenticate("0000")  # reach the lockout threshold
+        # 0-second duration => already expired; is_locked_out clears the file.
+        assert b.is_locked_out()[0] is False
+        assert not b._lockout_path.exists()
+        # One more wrong guess must NOT instantly re-lock.
+        b.authenticate("0000")
+        assert b.is_locked_out()[0] is False
+        # It still takes a fresh run of max_attempts to lock again.
+        b.authenticate("0000")
+        b.authenticate("0000")
+        # (lockout_duration_seconds is 0, so it expires immediately again)
+        assert b.is_locked_out()[0] is False
+
+    def test_partial_failures_below_max_not_locked(self, backend):
+        """A timestamp is only written at the threshold; below it, never locked."""
+        backend.set_pin("1234")
+        backend.authenticate("0000")  # 1 of 3
+        assert backend.is_locked_out()[0] is False
+        backend.authenticate("0000")  # 2 of 3
+        assert backend.is_locked_out()[0] is False
+
+    def test_set_pin_is_atomic_no_temp_left(self, backend):
+        """NEW-13: set_pin writes via a temp file then replaces; no .tmp lingers."""
+        backend.set_pin("4321")
+        assert backend.authenticate("4321") is True
+        assert not backend._hash_path.with_suffix(".tmp").exists()

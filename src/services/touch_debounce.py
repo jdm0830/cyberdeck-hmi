@@ -77,9 +77,7 @@ class TouchDebouncer:
                 return Gesture(
                     type="long_press", x=self._start_x, y=self._start_y, duration_ms=elapsed
                 )
-            return Gesture(
-                type="tap", x=self._start_x, y=self._start_y, duration_ms=elapsed
-            )
+            return Gesture(type="tap", x=self._start_x, y=self._start_y, duration_ms=elapsed)
 
         # 3. Swipe (fast directional movement)
         if elapsed < self.SWIPE_MAX_DURATION_MS:
@@ -95,9 +93,7 @@ class TouchDebouncer:
                 return Gesture(
                     type="swipe_down", x=self._start_x, y=self._start_y, duration_ms=elapsed
                 )
-            return Gesture(
-                type="swipe_up", x=self._start_x, y=self._start_y, duration_ms=elapsed
-            )
+            return Gesture(type="swipe_up", x=self._start_x, y=self._start_y, duration_ms=elapsed)
 
         # 4. Everything else is ignored
         return None

@@ -1,0 +1,243 @@
+"""Tests for executable detection, tool greying, the catalog, and the wizard."""
+
+from __future__ import annotations
+
+import pytest
+from textual.app import App
+from textual.widgets import Button
+
+from src.models import MenuItem
+from src.screens.install_wizard import InstallWizardScreen
+from src.screens.menu import default_main_menu
+from src.services.tool_catalog import catalog_from_items, package_for
+from src.utils.paths import extract_executable, is_command_available
+from src.widgets.menu_grid import MenuGrid
+from src.widgets.setting_row import CycleRow
+
+
+class TestExtractExecutable:
+    def test_plain(self):
+        assert extract_executable("htop") == "htop"
+
+    def test_strips_sudo(self):
+        assert extract_executable("sudo nmtui") == "nmtui"
+
+    def test_strips_env_assignment(self):
+        assert extract_executable("DEMO=1 sudo bettercap") == "bettercap"
+
+    def test_unwraps_bash_c(self):
+        assert extract_executable('bash -c "hackrf_info | less"') == "hackrf_info"
+        assert extract_executable('bash -c "df -h; lsblk"') == "df"
+
+    def test_args_ignored(self):
+        assert extract_executable("rtl_power -f 433M:435M:1k") == "rtl_power"
+
+    def test_absolute_path(self):
+        assert extract_executable("/usr/bin/python3 x.py") == "/usr/bin/python3"
+
+    def test_undeterminable(self):
+        assert extract_executable("") is None
+        assert extract_executable('echo "unterminated') is None
+
+
+class TestAvailability:
+    def test_present_tool(self):
+        assert is_command_available("sh") is True
+        assert is_command_available("sudo sh -c 'true'") is True
+
+    def test_missing_tool(self):
+        assert is_command_available("not_a_real_cmd_xyz_123") is False
+
+    def test_undeterminable_is_available(self):
+        # Don't hide things we can't parse.
+        assert is_command_available("") is True
+
+
+class TestCatalog:
+    def test_package_for_known_and_default(self):
+        assert package_for("rtl_433") == "rtl-433"
+        assert package_for("msfconsole") == "metasploit-framework"
+        assert package_for("nmap") == "nmap"  # default = binary
+
+    def test_catalog_from_real_menu(self):
+        cat = catalog_from_items(default_main_menu())
+        cats = {name for name, _ in cat}
+        assert {"Radio / SDR", "Exploitation", "Net Tools", "DNS"} <= cats
+        # Exploitation lists metasploit with the right package.
+        exploit = dict(cat)["Exploitation"]
+        msf = next(t for t in exploit if t.binary == "msfconsole")
+        assert msf.package == "metasploit-framework"
+        # Net Tools maps ifconfig/netstat to the net-tools package.
+        nettools = dict(cat)["Net Tools"]
+        ifc = next(t for t in nettools if t.binary == "ifconfig")
+        assert ifc.package == "net-tools"
+
+    def test_dedup_within_category(self):
+        items = [
+            MenuItem(
+                id="s",
+                label="S",
+                type="submenu",
+                items=[
+                    MenuItem(id="a", label="A", type="command", exec="sh"),
+                    MenuItem(id="b", label="B", type="command", exec="sudo sh"),
+                ],
+            ),
+        ]
+        ((cat_name, tools),) = catalog_from_items(items)
+        assert cat_name == "S"
+        assert len(tools) == 1  # both resolve to `sh`, deduped
+
+
+class _Mounts(App):
+    def __init__(self, screen) -> None:
+        self._screen = screen
+        super().__init__()
+
+    def on_mount(self) -> None:
+        self.push_screen(self._screen)
+
+
+@pytest.mark.asyncio
+async def test_menugrid_greys_missing_tools():
+    items = [
+        MenuItem(id="ok", label="Shell", type="command", exec="sh"),
+        MenuItem(id="bad", label="Ghost", type="command", exec="not_a_real_cmd_xyz_123"),
+        MenuItem(id="sub", label="Sub", type="submenu"),
+    ]
+
+    class _G(App):
+        def compose(self):
+            yield MenuGrid(items=items)
+
+    async with _G().run_test(size=(60, 20)) as pilot:
+        await pilot.pause()
+        ok = pilot.app.query_one("#menu-btn-ok", Button)
+        bad = pilot.app.query_one("#menu-btn-bad", Button)
+        sub = pilot.app.query_one("#menu-btn-sub", Button)
+        assert ok.disabled is False
+        assert bad.disabled is True and bad.has_class("unavailable")
+        assert sub.disabled is False  # submenus never greyed
+
+
+@pytest.mark.asyncio
+async def test_wizard_lists_missing_and_dedupes_packages():
+    # Two categories; some present (sh) and missing tools.
+    items = [
+        MenuItem(
+            id="radio",
+            label="Radio",
+            type="submenu",
+            items=[
+                MenuItem(id="x", label="Ghost1", type="command", exec="not_a_real_cmd_aaa"),
+                MenuItem(id="y", label="Present", type="command", exec="sh"),
+            ],
+        ),
+    ]
+    screen = InstallWizardScreen(items=items)
+    async with _Mounts(screen).run_test(size=(60, 20)) as pilot:
+        await pilot.pause()
+        rows = list(screen.query(CycleRow))
+        assert len(rows) == 1  # only the missing tool gets a toggle
+        sel = screen._selected_installs()
+        assert [i.spec for i in sel] == ["not_a_real_cmd_aaa"]
+        # Toggle to skip -> nothing selected
+        rows[0].query_one("#row-next").press()
+        await pilot.pause()
+        assert screen._selected_installs() == []
+
+
+@pytest.mark.asyncio
+async def test_wizard_all_installed_message():
+    items = [
+        MenuItem(
+            id="s",
+            label="Sys",
+            type="submenu",
+            items=[
+                MenuItem(id="a", label="Shell", type="command", exec="sh"),
+            ],
+        ),
+    ]
+    screen = InstallWizardScreen(items=items)
+    async with _Mounts(screen).run_test(size=(60, 20)) as pilot:
+        await pilot.pause()
+        assert screen._missing == 0
+        # No install button when nothing is missing.
+        assert not screen.query("#btn-install")
+
+
+class TestToolkit:
+    def test_categories_and_unique_ids(self):
+        from src.toolkit import build_explore
+
+        cats = build_explore()
+        ids = [c.id for c in cats]
+        # The pentester toolkit spread the user asked for.
+        assert {
+            "recon",
+            "dns",
+            "net",
+            "web",
+            "passwords",
+            "wifi",
+            "sniff",
+            "pentest",
+            "forensics",
+            "reversing",
+            "bt",
+            "radio",
+            "system",
+        } <= set(ids)
+        # Every command button id across the whole tree is unique.
+        all_ids = [t.id for c in cats for t in c.items]
+        assert len(all_ids) == len(set(all_ids))
+        assert len(all_ids) >= 90  # a full toolkit
+
+    def test_dns_and_nettools_present(self):
+        from src.toolkit import build_explore
+
+        by_id = {c.id: c for c in build_explore()}
+        net_binaries = {t.label for t in by_id["net"].items}
+        assert {"ifconfig", "netstat"} <= net_binaries
+        dns_labels = " ".join(t.label for t in by_id["dns"].items)
+        assert "dig" in dns_labels and "nslookup" in dns_labels
+        sniff_labels = " ".join(t.label for t in by_id["sniff"].items)
+        assert "Wireshark" in sniff_labels  # tshark
+
+
+class TestInstallMethods:
+    def test_install_for_prefers_pipx_and_go(self):
+        from src.services.tool_catalog import install_for
+
+        assert install_for("wfuzz").kind == "pipx"
+        assert install_for("sqlmap").spec.startswith("git+")  # latest from git
+        ffuf = install_for("ffuf")
+        assert ffuf.kind == "go" and ffuf.bin == "ffuf"
+        # No special method -> apt fallback with the mapped package.
+        assert install_for("nmap") == install_for("nmap")
+        assert install_for("nmap").kind == "apt" and install_for("nmap").spec == "nmap"
+        assert install_for("ifconfig").spec == "net-tools"
+
+    def test_build_install_script_groups_methods(self):
+        from src.services.tool_catalog import build_install_script, install_for
+
+        script = build_install_script(
+            [install_for(b) for b in ["nmap", "ifconfig", "wfuzz", "ffuf"]]
+        )
+        # apt batched on one line
+        assert "apt-get install -y ifconfig nmap" in script or "net-tools nmap" in script
+        # pipx + bootstrap
+        assert "command -v pipx" in script and "pipx install wfuzz" in script
+        # go + symlink onto PATH
+        assert "command -v go" in script
+        assert "go install github.com/ffuf/ffuf/v2@latest" in script
+        assert "/usr/local/bin/ffuf" in script
+
+    def test_build_install_script_dedupes(self):
+        from src.services.tool_catalog import Install, build_install_script
+
+        script = build_install_script(
+            [Install("apt", "nmap"), Install("apt", "nmap"), Install("pipx", "wfuzz")]
+        )
+        assert script.count("nmap") == 1

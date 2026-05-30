@@ -4,16 +4,25 @@
 
 CyberDeckOS is a Python + Textual TUI that takes over the Linux console/framebuffer on cyberdeck hardware with a 3.5" resistive touchscreen. It provides a YAML-configured menu launcher with loader, login, and menu screens.
 
-## CRITICAL: Build Environment
+## Build Environment
 
-**Always use Docker for building and testing.** The host is **NixOS** and lacks standard Python tooling (no native `venv`, `pytest`, or `pip` behavior). Do not attempt to run `python -m venv` or `pytest` directly on the host — it will fail.
+The host is **NixOS**. Docker is the most reproducible workflow, but a **native
+virtualenv works too** — the Nix-provided Python bundles a working `pip`:
 
-**Development workflow**:
+```bash
+python -m venv .venv && .venv/bin/pip install -e ".[dev]"
+.venv/bin/pytest tests/ -v
+.venv/bin/ruff check src/ tests/ --cache-dir /tmp/ruff_cache   # root may own ./.ruff_cache
+```
+
+**Docker workflow**:
 ```bash
 docker compose build              # once
-docker compose run --rm dev       # run the app
-docker compose run --rm dev pytest tests/ -v   # run tests
+docker compose run --rm dev       # run the app (needs X11; see README)
+docker compose run --rm test      # run tests (headless)
 ```
+
+CI (`.github/workflows/ci.yml`) runs ruff + pytest on Python 3.11–3.13.
 
 ## Key Design Decisions
 

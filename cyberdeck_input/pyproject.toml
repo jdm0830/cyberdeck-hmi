@@ -1,0 +1,22 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "cyberdeck-input"
+version = "1.0.0"
+description = "Shared input-map.json schema + store for the A5E ESP32-C3 cyberdeck input controller"
+readme = "README.md"
+requires-python = ">=3.9"
+license = { text = "MIT" }
+dependencies = ["pydantic>=2.0"]
+
+# Deliberately tiny: the cyberdeck-inputd daemon installs this for the schema
+# without dragging in textual or the rest of cyberdeck-tui.
+
+[tool.hatch.build.targets.wheel]
+packages = ["."]
+only-include = ["__init__.py", "models.py", "paths.py", "store.py"]
+
+[tool.hatch.build.targets.wheel.sources]
+"." = "cyberdeck_input"

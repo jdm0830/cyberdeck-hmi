@@ -54,8 +54,12 @@ Build a **fullscreen Textual-based TUI** that takes complete control of the Linu
 textual >= 0.85.0
 pyyaml >= 6.0
 pydantic >= 2.0       # config validation
-python-dotenv >= 1.0  # optional env loading
 ```
+
+> Note: `python-dotenv` was considered for `.env` loading but **not adopted** —
+> nothing in the codebase imports it, so it is intentionally absent from
+> `pyproject.toml`. Env injection is handled via the YAML `global.env` /
+> per-item `env` maps instead.
 
 ### 3.3 System-Level Dependencies
 
@@ -665,13 +669,13 @@ WantedBy=graphical.target
 - [x] Create example `cyberdeck.yaml.example` file
 - [x] Scaffold all module files (`config.py`, `models.py`, `theme.py`, `app.py`, services, screens, widgets)
 
-### Phase 1 — Configuration & Theming (Week 1, Days 2–3)
+### Phase 1 — Configuration & Theming (Week 1, Days 2–3) ✅ COMPLETED
 - [x] Implement `models.py` with Pydantic schema matching Section 4 (W1-A) ✅
-- [ ] Implement `config.py`: YAML loader, validation, hot-reload watcher (`watchdog` or `asyncio` file stat polling)
-- [x] Implement `theme.py` scaffold: generate `.tcss` from YAML theme dict (pre-populated) ✅
-- [ ] Create `tests/test_config.py`
+- [x] Implement `config.py`: YAML loader, validation, hot-reload watcher (asyncio + os.stat) ✅
+- [x] Implement `theme.py`: complete TCSS generation from ThemeConfig ✅
+- [x] Create tests for all Wave 1 modules (69 tests passing)
 
-### Phase 2 — Core Screens (Week 1, Days 4–7)
+### Phase 2 — Core Screens (Week 1, Days 4–7) [IN PROGRESS]
 - [ ] `LoaderScreen`: splash, timed delay, progress spinner
 - [ ] `LoginScreen` with PIN pad (`PinPad` widget)
 - [x] `AuthService` with `FileHashBackend` (W1-B) ✅

@@ -41,7 +41,7 @@ dev = [
 cyberdeckos = "src.main:main"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src"]
+packages = ["src", "cyberdeck_input"]
 
 [tool.ruff]
 line-length = 100
