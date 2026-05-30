@@ -666,22 +666,22 @@ WantedBy=graphical.target
 - [x] Scaffold all module files (`config.py`, `models.py`, `theme.py`, `app.py`, services, screens, widgets)
 
 ### Phase 1 — Configuration & Theming (Week 1, Days 2–3)
-- [ ] Implement `models.py` with Pydantic schema matching Section 4
+- [x] Implement `models.py` with Pydantic schema matching Section 4 (W1-A) ✅
 - [ ] Implement `config.py`: YAML loader, validation, hot-reload watcher (`watchdog` or `asyncio` file stat polling)
-- [ ] Implement `theme.py`: generate `.tcss` from YAML theme dict, inject into `App`
+- [x] Implement `theme.py` scaffold: generate `.tcss` from YAML theme dict (pre-populated) ✅
 - [ ] Create `tests/test_config.py`
 
 ### Phase 2 — Core Screens (Week 1, Days 4–7)
 - [ ] `LoaderScreen`: splash, timed delay, progress spinner
 - [ ] `LoginScreen` with PIN pad (`PinPad` widget)
-- [ ] `AuthService` with `FileHashBackend`
+- [x] `AuthService` with `FileHashBackend` (W1-B) ✅
 - [ ] `MenuScreen` with `MenuGrid` / `MenuButton` widgets
 - [ ] Static navigation: root → submenu → back, all from a sample `cyberdeck.yaml`
 - [ ] `ConfirmScreen` modal
 - [ ] Unit tests for navigation and auth
 
 ### Phase 3 — Process Execution (Week 2, Days 1–3)
-- [ ] `ProcessRunner`: async subprocess with PTY and pipe modes
+- [x] `ProcessRunner`: async subprocess with PTY and pipe modes (W1-C) ✅
 - [ ] `TerminalScreen`: handoff-and-return behavior for `htop`-style apps
 - [ ] `Toast` widget for flash messages
 - [ ] Test launching real dummy scripts (Python, bash)
