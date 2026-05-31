@@ -19,6 +19,7 @@ CANONICAL = {
         "S2": "KEY_F2",
         "S3": "KEY_F3",
         "S4": "KEY_F4",
+        "ENC_SW": "KEY_TAB",
     },
     "stick": {
         "mode": "dpad",
@@ -56,7 +57,7 @@ def test_default_matches_canonical_daemon_map():
 
 
 def test_button_order_is_btnbits_order():
-    assert ci.BUTTON_ORDER == ["A", "B", "SW", "S1", "S2", "S3", "S4"]
+    assert ci.BUTTON_ORDER == ["A", "B", "SW", "S1", "S2", "S3", "S4", "ENC_SW"]
 
 
 def test_unbound_and_custom_keys_preserved():

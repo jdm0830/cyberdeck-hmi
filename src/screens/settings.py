@@ -33,7 +33,6 @@ _BOOLS = ["false", "true"]
 _CENTERS = [str(x) for x in range(460, 581, 8)]
 _DEADZONES = [str(x) for x in range(50, 451, 25)]
 _REPEATS = ["60", "80", "100", "120", "160", "200", "300"]
-_STEPS = ["8", "12", "16", "24", "32", "48", "64"]
 
 
 class SettingsScreen(DeckScreen):
@@ -118,11 +117,10 @@ class SettingsScreen(DeckScreen):
                 "stick:repeat_ms", "Repeat (ms)", _REPEATS, str(self.cfg.stick.repeat_ms)
             )
 
-            yield Static("── Potentiometer ──", classes="section")
+            yield Static("── Knob (rotary encoder) ──", classes="section")
             yield CycleRow("pot:mode", "Mode", POT_MODES, self.cfg.pot.mode)
-            yield CycleRow("pot:step", "Step (adc)", _STEPS, str(self.cfg.pot.step))
-            yield CycleRow("pot:up", "Twist + ", KEY_CHOICES, self.cfg.pot.up)
-            yield CycleRow("pot:down", "Twist − ", KEY_CHOICES, self.cfg.pot.down)
+            yield CycleRow("pot:up", "Turn CW + ", KEY_CHOICES, self.cfg.pot.up)
+            yield CycleRow("pot:down", "Turn CCW − ", KEY_CHOICES, self.cfg.pot.down)
 
         with Horizontal(id="settings-footer"):
             yield Button("Save", id="btn-save", variant="success")

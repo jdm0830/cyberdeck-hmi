@@ -27,7 +27,11 @@ class TestInputModel:
     def test_defaults_match_canonical_map(self):
         cfg = InputDeviceConfig()
         # 7 buttons, in btnbits bit0..bit6 order, default bindings.
-        assert list(cfg.buttons.keys()) == BUTTON_ORDER == ["A", "B", "SW", "S1", "S2", "S3", "S4"]
+        assert (
+            list(cfg.buttons.keys())
+            == BUTTON_ORDER
+            == ["A", "B", "SW", "S1", "S2", "S3", "S4", "ENC_SW"]
+        )
         assert cfg.buttons["A"] == "KEY_ENTER"
         assert cfg.buttons["B"] == "KEY_ESC"
         assert cfg.buttons["SW"] == "KEY_SPACE"
