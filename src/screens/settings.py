@@ -1,15 +1,15 @@
 # CyberDeckOS — Settings Screen
 
-"""Interactive editor for the ESP32-C3 (A5E) input controller.
+"""Interactive editor for the Elite-C (A5E) USB-HID input controller.
 
-Edits every remappable setting — the 7 buttons (A, B, joystick-click SW, and the
-four Screen buttons), the analog stick (dpad), and the potentiometer — then
-writes ``input-map.json`` in the exact shape ``cyberdeck-inputd.py`` expects and
-hot-reloads. The firmware never changes; remapping is purely this file.
+Edits every remappable setting — the 8 buttons (A, B, joystick-click SW, the
+four Screen buttons, and the knob click ENC_SW), the analog stick (dpad), and
+the rotary knob — then writes ``input-map.json`` in the exact shape
+``cyberdeck-inputd.py`` expects and hot-reloads. The firmware never changes;
+remapping is purely this file.
 
-The serial port/baud are NOT edited here: the daemon takes them from
-``$CYBERDECK_PORT`` / ``$CYBERDECK_BAUD`` (default ``/dev/ttyAS3`` @115200), so a
-read-only info line shows them instead of writing them into the map.
+The controller is a USB-HID gamepad auto-detected by the daemon; there's no
+serial port/baud to configure.
 """
 
 from __future__ import annotations
@@ -86,10 +86,10 @@ class SettingsScreen(DeckScreen):
         self._dirty = False
 
     def compose_content(self) -> ComposeResult:
-        yield Static("⌨  Input Device — ESP32-C3 (A5E)", id="settings-header")
+        yield Static("⌨  Input Device — Elite-C (A5E)", id="settings-header")
         with VerticalScroll(id="settings-scroll"):
             yield Static(
-                "Link: /dev/ttyAS3 @ 115200 (set in cyberdeck-input.service)",
+                "USB-HID gamepad, auto-detected by cyberdeck-inputd. Hot-reloads on save.",
                 classes="info",
             )
 
