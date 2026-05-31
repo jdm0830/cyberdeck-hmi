@@ -65,6 +65,7 @@ class PinPad(Widget):
         height: 3;
         content-align: center middle;
         text-style: bold;
+        color: #ffb800;
     }
 
     PinPad #pin-grid {
@@ -72,13 +73,33 @@ class PinPad(Widget):
         height: auto;
         grid-size: 3 4;
         grid-columns: 1fr;
-        grid-rows: 3 3 3 3;
+        grid-rows: 5 5 5 5;
     }
 
+    /* High-contrast keys: bold amber digits on bordered keys (literal palette
+       colours, not theme vars) so they read on glossy / low-quality displays.
+       The explicit height + padding:0 are essential — the generated theme gives
+       every Button a round border + padding:1, which is 4 rows of chrome and
+       would squeeze the digit out of a shorter key entirely. */
     PinPad #pin-grid Button {
         width: 100%;
-        min-height: 3;
+        height: 5;
+        min-height: 5;
+        padding: 0;
         content-align: center middle;
+        text-style: bold;
+        color: #ffb800;
+        background: #232130;
+        border: round #4a4660;
+    }
+    PinPad #pin-grid Button:focus {
+        color: #1a1924;
+        background: #00d4aa;
+        border: round #ffb800;
+        text-style: bold;
+    }
+    PinPad #pin-grid Button:hover {
+        background: #2e2c3d;
     }
     """
 
