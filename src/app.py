@@ -35,6 +35,7 @@ class CyberDeckApp(App):
         from .services.prefs import Preferences
 
         self.prefs: Preferences = Preferences()
+        self._swipe_start: tuple[int, int] | None = None
         super().__init__()
 
     def on_mount(self) -> None:
@@ -128,6 +129,27 @@ class CyberDeckApp(App):
     def on_mouse_down(self, event) -> None:
         if getattr(self, "_idle", None) is not None:
             self._idle.poke()
+        self._swipe_start = (event.screen_x, event.screen_y)
+
+    def on_mouse_up(self, event) -> None:
+        # Left-swipe = Back (resistive touchscreen). Taps still click normally —
+        # this only fires on a clear, horizontally-dominant leftward drag.
+        start = getattr(self, "_swipe_start", None)
+        self._swipe_start = None
+        if start is None:
+            return
+        dx = event.screen_x - start[0]
+        dy = event.screen_y - start[1]
+        if dx <= -8 and abs(dx) >= 2 * abs(dy):
+            self._go_back()
+
+    def _go_back(self) -> None:
+        back = getattr(self.screen, "action_back", None)
+        if callable(back):
+            try:
+                back()
+            except Exception:
+                logger.debug("swipe-back failed", exc_info=True)
 
     def _apply_theme(self) -> None:
         """(Re)generate and apply the theme CSS from the current config."""

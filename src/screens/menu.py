@@ -156,6 +156,8 @@ class MenuScreen(DeckScreen):
     modals, and back-tracking to parent levels.
     """
 
+    BINDINGS = [("escape", "back", "Back")]
+
     path: reactive[list[MenuItem]] = reactive([])
     current_items: reactive[list[MenuItem]] = reactive([])
 
@@ -186,13 +188,14 @@ class MenuScreen(DeckScreen):
         content-align: center middle;
         color: $text-muted;
     }
+    /* Thin bottom strip with a small Back tucked bottom-right (Back is also the
+       B button / a left-swipe, so it barely needs the room). */
     MenuScreen #back-bar {
-        height: auto;
-        content-align: left middle;
+        height: 1;
+        align: right middle;
         padding: 0 1;
-        border-top: solid $border;
     }
-    MenuScreen Button {
+    MenuScreen #menu-grid Button {
         min-height: 3;
     }
     """
@@ -329,6 +332,10 @@ class MenuScreen(DeckScreen):
             self.current_items = self._root_items
         grid = self.query_one("#menu-grid", MenuGrid)
         grid.items = self.current_items
+
+    def action_back(self) -> None:
+        """Back = go up one level (Esc / B button / left-swipe). No-op at root."""
+        self._navigate_back()
 
     def _launch_command(self, item: MenuItem) -> None:
         """Launch a command with optional confirmation."""

@@ -105,4 +105,22 @@ MenuButton:focus {{
     align: center middle;
     background: {theme.background} 80%;
 }}
+
+/* Compact Back button — small, borderless, tucked in the corner. Back is also
+   the B button (Esc) and a left-swipe, so this stays out of the way. */
+#btn-back {{
+    width: auto;
+    min-width: 0;
+    height: 1;
+    min-height: 1;
+    border: none;
+    padding: 0 1;
+    margin: 0;
+    color: {theme.muted};
+    background: {theme.surface};
+}}
+#btn-back:focus, #btn-back:hover {{
+    color: {theme.primary};
+    text-style: bold;
+}}
 """
