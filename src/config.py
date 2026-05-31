@@ -56,30 +56,39 @@ async def watch_config(path: str | Path, callback: Callable[[Config], None]) -> 
     below — which is *not* caught here — so the loop exits cleanly on app
     shutdown.
 
+    A missing file is *not* an error: the app boots from defaults when the
+    config is absent, so the watcher simply waits for the file to appear and
+    reloads once it does (and on every subsequent change).
+
     Args:
         path: Filesystem path to the YAML configuration file.
         callback: Callable accepting a single :class:`Config` argument.
 
     Raises:
-        FileNotFoundError: If the configuration file does not exist.
         ValidationError: If the reloaded YAML does not match the expected schema.
     """
     path = Path(path)
-    if not path.exists():
-        raise FileNotFoundError(f"Configuration file not found: {path}")
-
+    # Whether the file existed when watching began. If it did, on_mount already
+    # loaded it, so the first observation must NOT re-fire the callback; if it
+    # did not, the file appearing later is a real change worth loading.
+    seen_initial = path.exists()
     last_mtime: float | None = None
 
     while True:
         try:
             stat = os.stat(path)
             current_mtime = stat.st_mtime
+        except FileNotFoundError:
+            # Config not present (yet). Keep waiting — defaults are in effect.
+            await asyncio.sleep(1)
+            continue
         except OSError as exc:
             logger.warning("Failed to stat config file %s: %s", path, exc)
             await asyncio.sleep(1)
             continue
 
-        if last_mtime is None:
+        if last_mtime is None and seen_initial:
+            # First sighting of a file that already existed at startup.
             last_mtime = current_mtime
         elif current_mtime != last_mtime:
             logger.info("Config file changed (%s), reloading...", path)

@@ -48,6 +48,36 @@ async def test_watch_config_reloads_on_change(tmp_path):
 
 
 @pytest.mark.asyncio
+async def test_watch_config_tolerates_missing_then_appears(tmp_path):
+    """A missing config is not fatal: the watcher waits, then loads it when
+    the file appears (regression — it used to raise FileNotFoundError and crash
+    the app's config-watcher worker)."""
+    p = tmp_path / "later.yaml"  # does NOT exist yet
+
+    received = []
+    task = asyncio.create_task(watch_config(p, received.append))
+    try:
+        # Watcher should be politely waiting, not raised out.
+        await asyncio.sleep(1.3)
+        assert not task.done(), "watcher exited on a missing file"
+        assert not received
+
+        # File shows up after boot -> should be loaded and pushed to callback.
+        p.write_text("meta:\n  name: Appeared\n", encoding="utf-8")
+        for _ in range(40):
+            await asyncio.sleep(0.1)
+            if received:
+                break
+    finally:
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+
+    assert received, "callback never fired for a config that appeared later"
+    assert received[-1].meta["name"] == "Appeared"
+
+
+@pytest.mark.asyncio
 async def test_watch_config_cancellable(tmp_path):
     """Cancelling the watcher (as the app does on shutdown) exits cleanly."""
     p = tmp_path / "c.yaml"
