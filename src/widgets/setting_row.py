@@ -32,22 +32,24 @@ class CycleRow(Widget):
     }
     CycleRow .row-label {
         width: 1fr;
-        height: 3;
+        height: 1;
         content-align: left middle;
         color: $text;
         padding: 0 1;
     }
     CycleRow .row-value {
         width: 20;
-        height: 3;
+        height: 1;
         content-align: center middle;
         color: $secondary;
         text-style: bold;
     }
     CycleRow Button {
         min-width: 5;
-        min-height: 3;
+        min-height: 1;
+        height: 1;
         width: 5;
+        border: none;
     }
     """
 

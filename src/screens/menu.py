@@ -7,15 +7,14 @@ from __future__ import annotations
 import logging
 
 from textual.app import ComposeResult
-from textual.containers import Horizontal, VerticalScroll
-from textual.css.query import NoMatches
+from textual.containers import Horizontal, Vertical
 from textual.reactive import reactive
 from textual.widgets import Button, Static
 
 from ..models import Config, MenuItem
 from ..services.process_runner import ProcessRunner
 from ..toolkit import build_explore
-from ..widgets.menu_button import Breadcrumb, ScrollIndicator
+from ..widgets.menu_button import Breadcrumb
 from ..widgets.menu_grid import MenuGrid
 from ._base import DeckScreen
 from .confirm import ConfirmScreen
@@ -179,14 +178,9 @@ class MenuScreen(DeckScreen):
         padding: 0 1;
         color: $text-muted;
     }
-    MenuScreen #menu-scroll {
+    MenuScreen #menu-list {
         width: 100%;
         height: 1fr;
-    }
-    MenuScreen #scroll-indicator-area {
-        height: auto;
-        content-align: center middle;
-        color: $text-muted;
     }
     /* Thin bottom strip with a small Back tucked bottom-right (Back is also the
        B button / a left-swipe, so it barely needs the room). */
@@ -215,7 +209,6 @@ class MenuScreen(DeckScreen):
         # never mutated/shared across MenuScreen instances.
         self.path = []
         self.current_items = self._root_items
-        self._scroll_interval = None
 
     def compose_content(self) -> ComposeResult:
         yield Static(
@@ -223,9 +216,10 @@ class MenuScreen(DeckScreen):
             id="menu-header",
         )
         yield Breadcrumb(items=["Home"], id="breadcrumb-bar")
-        with VerticalScroll(id="menu-scroll"):
+        # Plain (non-scrolling) container: scrolling is disabled deck-wide, so the
+        # menu level must fit the screen. Submenus are kept short by design.
+        with Vertical(id="menu-list"):
             yield MenuGrid(items=self.current_items, id="menu-grid")
-        yield ScrollIndicator(id="scroll-indicator")
         yield Horizontal(
             Button("< Back", id="btn-back", disabled=True),
             id="back-bar",
@@ -235,29 +229,6 @@ class MenuScreen(DeckScreen):
         """Sync breadcrumb and back button state."""
         self._update_breadcrumb()
         self._update_back_button()
-        self._update_scroll_indicator()
-        # Keep the handle so it can be stopped on unmount — otherwise the
-        # interval keeps firing on a dead screen after navigation.
-        self._scroll_interval = self.set_interval(0.5, self._update_scroll_indicator)
-
-    def on_unmount(self) -> None:
-        """Stop the scroll-indicator interval when the screen goes away."""
-        if self._scroll_interval is not None:
-            self._scroll_interval.stop()
-            self._scroll_interval = None
-
-    def _update_scroll_indicator(self) -> None:
-        """Read scroll position and toggle scroll indicator arrows."""
-        try:
-            scroll = self.query_one("#menu-scroll", VerticalScroll)
-            indicator = self.query_one("#scroll-indicator", ScrollIndicator)
-        except NoMatches:
-            # Widgets not mounted yet (or removed); nothing to update.
-            return
-        max_y = getattr(scroll, "max_scroll_y", 0)
-        show_up = scroll.scroll_y > 0
-        show_down = scroll.scroll_y < max_y
-        indicator.update(show_up=show_up, show_down=show_down)
 
     def watch_path(self) -> None:
         """Update breadcrumb and items whenever path changes."""

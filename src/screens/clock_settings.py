@@ -53,7 +53,6 @@ class ClockSettingsScreen(DeckScreen):
         super().__init__(**kwargs)
         self._store = store or PrefsStore()
         self.prefs = self._store.load()
-        self._timer = None
 
     def compose_content(self) -> ComposeResult:
         yield Static("🕐  Clock", id="clk-header")
@@ -66,14 +65,6 @@ class ClockSettingsScreen(DeckScreen):
         with Horizontal(id="clk-footer"):
             yield Button("Save", id="btn-save", variant="success")
             yield Button("Back", id="btn-back")
-
-    def on_mount(self) -> None:
-        self._timer = self.set_interval(1.0, self._update_preview)
-
-    def on_unmount(self) -> None:
-        if self._timer is not None:
-            self._timer.stop()
-            self._timer = None
 
     def _update_preview(self) -> None:
         import contextlib

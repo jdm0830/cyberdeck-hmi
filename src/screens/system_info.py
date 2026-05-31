@@ -1,6 +1,10 @@
 # CyberDeckOS — System Info Screen
 
-"""Live CPU / RAM / temperature / load telemetry, refreshed once a second."""
+"""CPU / RAM / temperature / load telemetry, read on open and on Refresh.
+
+No polling timer: on the slow SPI panel a per-second repaint is too costly, so
+the snapshot is taken once when the screen opens and again on the Refresh button.
+"""
 
 from __future__ import annotations
 
@@ -21,7 +25,7 @@ def _bar(percent: float, width: int = 18) -> str:
 
 
 class SystemInfoScreen(DeckScreen):
-    """Auto-refreshing system telemetry from /proc + /sys."""
+    """On-demand system telemetry from /proc + /sys."""
 
     BINDINGS = [("escape", "back", "Back")]
 
@@ -48,24 +52,20 @@ class SystemInfoScreen(DeckScreen):
     def __init__(self, **kwargs) -> None:
         super().__init__(**kwargs)
         self._prev: dict[str, tuple[int, int]] = {}
-        self._timer = None
 
     def compose_content(self) -> ComposeResult:
         yield Static("📊  System Info", id="sys-header")
         with VerticalScroll(id="sys-scroll"):
             yield Static("Reading sensors…", id="sys-body", markup=True)
         with Horizontal(id="sys-footer"):
+            yield Button("Refresh", id="btn-refresh", variant="primary")
             yield Button("Back", id="btn-back")
 
     def on_mount(self) -> None:
+        # On-demand only: read once when the screen opens. No timer — on the slow
+        # SPI panel a per-second repaint is too costly; the Refresh button re-reads.
         self._prev = stats.read_cpu_times()
         self._refresh()
-        self._timer = self.set_interval(1.0, self._refresh)
-
-    def on_unmount(self) -> None:
-        if self._timer is not None:
-            self._timer.stop()
-            self._timer = None
 
     def _refresh(self) -> None:
         snap = stats.snapshot()
@@ -112,7 +112,9 @@ class SystemInfoScreen(DeckScreen):
         return "\n".join(lines)
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
-        if event.button.id == "btn-back":
+        if event.button.id == "btn-refresh":
+            self._refresh()
+        elif event.button.id == "btn-back":
             self.action_back()
 
     def action_back(self) -> None:

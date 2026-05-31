@@ -106,6 +106,16 @@ MenuButton:focus {{
     background: {theme.background} 80%;
 }}
 
+/* On the slow SPI panel a scroll is a full, line-by-line repaint — so scrolling
+   is disabled everywhere and screens are laid out to fit the 40x60 fbterm grid
+   (compact rows). This also makes the touch bridge's swipe→wheel events no-ops
+   instead of triggering an expensive repaint. */
+VerticalScroll, HorizontalScroll, ScrollableContainer {{
+    overflow-x: hidden;
+    overflow-y: hidden;
+    scrollbar-size: 0 0;
+}}
+
 /* Compact Back button — small, borderless, tucked in the corner. Back is also
    the B button (Esc) and a left-swipe, so this stays out of the way. */
 #btn-back {{
