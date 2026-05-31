@@ -45,6 +45,12 @@ class StatusBar(Widget):
         self._ticks = 0
         self._net = "…"
         self._bat = ""
+        # Last rendered strings — we only repaint when they actually change, so
+        # an idle deck (clock is HH:MM, no jobs) costs one repaint per MINUTE,
+        # not per second. Critical on the slow SPI panel where every flush is
+        # visibly drawn line-by-line.
+        self._last_left: str | None = None
+        self._last_right: str | None = None
 
     def compose(self) -> ComposeResult:
         with Horizontal():
@@ -100,7 +106,11 @@ class StatusBar(Widget):
         right = f"⚙ {jobs}   {clock}" if jobs else clock
         left = f"{self._bat}   {self._net}" if self._bat else self._net
         try:
-            self.query_one("#sb-left", Static).update(left)
-            self.query_one("#sb-right", Static).update(right)
+            if left != self._last_left:
+                self.query_one("#sb-left", Static).update(left)
+                self._last_left = left
+            if right != self._last_right:
+                self.query_one("#sb-right", Static).update(right)
+                self._last_right = right
         except NoMatches:
             pass

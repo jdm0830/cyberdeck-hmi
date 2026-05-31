@@ -62,18 +62,22 @@ class PinPad(Widget):
 
     PinPad #pin-display {
         width: 100%;
-        height: 3;
+        height: 1;
         content-align: center middle;
         text-style: bold;
         color: #ffb800;
     }
 
+    /* Keys are 3 rows: round border (top+bottom) + one content row for the
+       digit. The whole pad is then 1 (display) + 12 (grid) = 13 rows, so it
+       fits the ILI9486 panel (≈20 rows under fbterm) without scrolling. */
     PinPad #pin-grid {
         width: 100%;
         height: auto;
         grid-size: 3 4;
         grid-columns: 1fr;
-        grid-rows: 5 5 5 5;
+        grid-rows: 3 3 3 3;
+        grid-gutter: 0 1;
     }
 
     /* High-contrast keys: bold amber digits on bordered keys (literal palette
@@ -83,8 +87,8 @@ class PinPad(Widget):
        would squeeze the digit out of a shorter key entirely. */
     PinPad #pin-grid Button {
         width: 100%;
-        height: 5;
-        min-height: 5;
+        height: 3;
+        min-height: 3;
         padding: 0;
         content-align: center middle;
         text-style: bold;

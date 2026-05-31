@@ -38,9 +38,9 @@ class LoginScreen(Screen):
         height: auto;
         align: center middle;
     }
-    LoginScreen #pin-display {
+    LoginScreen #login-heading {
         width: 100%;
-        height: 3;
+        height: 1;
         content-align: center middle;
         text-style: bold;
         color: $text;
@@ -180,7 +180,7 @@ class LoginScreen(Screen):
 
     def _compose_login_children(self):
         """Yield login widgets based on current mode."""
-        yield Static(self._heading(), id="pin-display")
+        yield Static(self._heading(), id="login-heading")
         yield Static("", id="status")
         yield Static("", id="lockout-display")
 

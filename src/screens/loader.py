@@ -119,14 +119,19 @@ class LoaderScreen(Screen):
                 with Center():
                     yield Static("", id="progress-bar")
 
+    # Progress repaint cadence. 250ms (4fps) not 100ms (10fps): on the slow SPI
+    # panel every flush is drawn line-by-line, so fewer, coarser steps look far
+    # better than a stuttering 10fps bar.
+    _TICK_MS = 250
+
     def on_mount(self) -> None:
         """Start the splash timer and progress animation."""
-        self._progress_timer = self.set_interval(0.1, self._tick_progress)
+        self._progress_timer = self.set_interval(self._TICK_MS / 1000, self._tick_progress)
         self._finish_timer = self.set_timer(self.duration_ms / 1000, self._finish)
 
     def _tick_progress(self) -> None:
-        """Update progress every 100ms."""
-        self.elapsed_ms += 100
+        """Advance and repaint the progress bar one tick."""
+        self.elapsed_ms += self._TICK_MS
         self.progress = min(1.0, self.elapsed_ms / self.duration_ms)
         # Update progress bar width via CSS content characters
         bar = self.query_one("#progress-bar", Static)

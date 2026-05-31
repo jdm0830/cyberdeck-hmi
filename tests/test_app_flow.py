@@ -113,7 +113,7 @@ class _ScreenHarness(App):
 
 
 def _heading(screen) -> str:
-    return str(screen.query_one("#pin-display", Static).render())
+    return str(screen.query_one("#login-heading", Static).render())
 
 
 @pytest.mark.asyncio
