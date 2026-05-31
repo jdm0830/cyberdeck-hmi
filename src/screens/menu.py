@@ -49,6 +49,9 @@ def default_main_menu() -> list[MenuItem]:
         MenuItem(
             id="controls", label="Controls", icon="🎛", type="internal", action="screen:controls"
         ),
+        MenuItem(
+            id="netmodes", label="Net Modes", icon="📡", type="internal", action="screen:netmodes"
+        ),
         MenuItem(id="notes", label="Notes", icon="📝", type="internal", action="screen:notes"),
         _sub(
             "settings",

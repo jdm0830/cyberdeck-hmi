@@ -73,6 +73,7 @@ class CyberDeckApp(App):
         from .screens.display import DisplayScreen
         from .screens.install_wizard import InstallWizardScreen
         from .screens.jobs_screen import JobsScreen
+        from .screens.network_modes import NetworkModesScreen
         from .screens.notes_screen import NotesScreen
         from .screens.power_screen import BatteryScreen
         from .screens.screensaver import ScreenSaverScreen
@@ -93,6 +94,7 @@ class CyberDeckApp(App):
         self.install_screen(JobsScreen(), name="jobs")
         self.install_screen(ScreenSaverScreen(), name="screensaver")
         self.install_screen(ControlCenterScreen(), name="controls")
+        self.install_screen(NetworkModesScreen(), name="netmodes")
         self.install_screen(NotesScreen(), name="notes")
         self.install_screen(SettingsScreen(), name="input")  # ESP32 input editor
 
