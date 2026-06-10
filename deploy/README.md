@@ -50,15 +50,27 @@ kill any stray `--calibrate` before launching.
 
 ## Run it
 
+One launcher figures out the rest. `cyberdeck-launch.py` inspects the
+framebuffer + input devices and execs the right stack — no need to pick a
+command per device:
+
+| What it detects | Mode | What it runs |
+| --- | --- | --- |
+| small fbdev (≤800px wide) + a touchscreen | `panel` | fbterm + `cyberdeck_touchd.py` (touch→SGR mouse), `TEXTUAL_ANIMATIONS=none` |
+| a relative pointer (e.g. the Crowview Note trackpad) | `desktop` | `cyberdeck_moused.py` (trackpad→SGR mouse + a visible cursor) — no fbterm |
+| neither | `bare` | the app straight (dev shells / SSH) |
+
+The app flexes its own layout to the terminal size, so the launcher only picks
+the input/render plumbing. Force a mode with `--mode panel|desktop|bare`, point
+at a different binary with `--app`, or preview the decision with `--dry-run`.
+
 Live/transient (gone on reboot):
 
 ```sh
 systemctl stop getty@tty1.service
 systemd-run --unit=cyberdeck-tui --collect \
   -p StandardInput=tty -p StandardOutput=tty -p TTYPath=/dev/tty1 -p TTYReset=yes \
-  -p Environment=TEXTUAL_ANIMATIONS=none \
-  /usr/bin/fbterm --cursor-interval=0 -- /usr/bin/python3 \
-    /opt/cyberdeck-tui/deploy/cyberdeck_touchd.py -- /opt/cyberdeck-tui/.venv/bin/cyberdeckos
+  /usr/bin/python3 /opt/cyberdeck-tui/deploy/cyberdeck-launch.py
 ```
 
 Persistent (boots straight into the TUI):
@@ -71,6 +83,13 @@ systemctl enable --now cyberdeck-tui.service     # Conflicts= stops getty@tty1
 
 Restore the plain login console anytime:
 `systemctl stop cyberdeck-tui && systemctl start getty@tty1`.
+
+On a normal display (HDMI/Crowview Note) you can also just run it from a shell —
+the launcher picks `desktop` mode automatically:
+
+```sh
+python3 /opt/cyberdeck-tui/deploy/cyberdeck-launch.py
+```
 
 ## SPI panel is slow — what's been done and what's left
 

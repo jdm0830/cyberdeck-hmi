@@ -106,11 +106,12 @@ MenuButton:focus {{
     background: {theme.background} 80%;
 }}
 
-/* On the slow SPI panel a scroll is a full, line-by-line repaint — so scrolling
-   is disabled everywhere and screens are laid out to fit the 40x60 fbterm grid
-   (compact rows). This also makes the touch bridge's swipe→wheel events no-ops
-   instead of triggering an expensive repaint. */
-VerticalScroll, HorizontalScroll, ScrollableContainer {{
+/* On the slow SPI panel a scroll is a full, line-by-line repaint, so scrolling
+   is suppressed in COMPACT mode: screens lay out to fit the ~40x60 fbterm grid
+   and the touch bridge's swipe→wheel events become harmless no-ops. DeckScreen
+   adds `-compact` only on small displays; a roomy display (e.g. the Crowview
+   Note) keeps native scrolling + scrollbars. */
+.-compact VerticalScroll, .-compact HorizontalScroll, .-compact ScrollableContainer {{
     overflow-x: hidden;
     overflow-y: hidden;
     scrollbar-size: 0 0;

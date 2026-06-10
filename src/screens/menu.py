@@ -7,7 +7,8 @@ from __future__ import annotations
 import logging
 
 from textual.app import ComposeResult
-from textual.containers import Horizontal, Vertical
+from textual.containers import Horizontal, VerticalScroll
+from textual.css.query import NoMatches
 from textual.reactive import reactive
 from textual.widgets import Button, Static
 
@@ -202,6 +203,7 @@ class MenuScreen(DeckScreen):
         self.cfg = config
         self._runner = ProcessRunner()
         self._root_items: list[MenuItem] = []
+        self._base_columns = config.menu.columns if config else 2
         if config:
             self._root_items = list(config.menu.items)
         super().__init__(**kwargs)
@@ -216,10 +218,10 @@ class MenuScreen(DeckScreen):
             id="menu-header",
         )
         yield Breadcrumb(items=["Home"], id="breadcrumb-bar")
-        # Plain (non-scrolling) container: scrolling is disabled deck-wide, so the
-        # menu level must fit the screen. Submenus are kept short by design.
-        with Vertical(id="menu-list"):
-            yield MenuGrid(items=self.current_items, id="menu-grid")
+        # Scrolls only on roomy displays; in compact (SPI) mode the theme hides
+        # the overflow so the level must fit the screen (submenus stay short).
+        with VerticalScroll(id="menu-list"):
+            yield MenuGrid(items=self.current_items, columns=self._base_columns, id="menu-grid")
         yield Horizontal(
             Button("< Back", id="btn-back", disabled=True),
             id="back-bar",
@@ -229,6 +231,19 @@ class MenuScreen(DeckScreen):
         """Sync breadcrumb and back button state."""
         self._update_breadcrumb()
         self._update_back_button()
+
+    def _on_density_change(self, compact: bool) -> None:
+        """Flex the grid wider on roomy displays; keep the configured count when compact."""
+        try:
+            grid = self.query_one("#menu-grid", MenuGrid)
+        except NoMatches:
+            return
+        if compact:
+            grid.columns = self._base_columns
+        else:
+            # ~28 cells per button reads comfortably; clamp to a sane range so a
+            # huge display doesn't shrink buttons to slivers.
+            grid.columns = max(self._base_columns, min(6, max(1, self.size.width // 28)))
 
     def watch_path(self) -> None:
         """Update breadcrumb and items whenever path changes."""

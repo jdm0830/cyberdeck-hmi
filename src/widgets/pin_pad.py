@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+from textual import events
 from textual.app import ComposeResult
 from textual.containers import Grid, Vertical
 from textual.css.query import NoMatches
@@ -171,14 +172,38 @@ class PinPad(Widget):
             return
 
         if button_id == "btn-backspace":
-            if not self.value:
-                self.post_message(self.PinCleared())
-            else:
-                self.value = self.value[:-1]
+            self._backspace()
         elif button_id.startswith("btn-"):
-            digit = button_id.split("-", 1)[1]
-            if len(self.value) < self.max_length:
-                self.post_message(self.PinDigit(digit))
-                self.value += digit
-                if len(self.value) == self.max_length:
-                    self.post_message(self.PinSubmitted(self.value))
+            self._append_digit(button_id.split("-", 1)[1])
+
+    def on_key(self, event: events.Key) -> None:
+        """Drive the pad from a physical keyboard (e.g. the Crowview Note).
+
+        Digit keys enter a digit, backspace deletes one. Mirrors the on-screen
+        buttons so the login flow is usable without a working pointer (a bare
+        Linux VT delivers no xterm mouse events).
+
+        Args:
+            event: The key event.
+        """
+        if event.key == "backspace":
+            self._backspace()
+            event.stop()
+        elif event.character is not None and event.character.isdigit():
+            self._append_digit(event.character)
+            event.stop()
+
+    def _append_digit(self, digit: str) -> None:
+        """Append a digit, emitting :class:`PinDigit` and auto-submitting at max."""
+        if len(self.value) < self.max_length:
+            self.post_message(self.PinDigit(digit))
+            self.value += digit
+            if len(self.value) == self.max_length:
+                self.post_message(self.PinSubmitted(self.value))
+
+    def _backspace(self) -> None:
+        """Delete the last digit, or emit :class:`PinCleared` when empty."""
+        if not self.value:
+            self.post_message(self.PinCleared())
+        else:
+            self.value = self.value[:-1]
