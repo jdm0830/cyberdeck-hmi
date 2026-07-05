@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+from textual import events
 from textual.app import ComposeResult
 from textual.containers import Grid, Vertical
 from textual.css.query import NoMatches
@@ -49,14 +50,23 @@ class PinPad(Widget):
     value: reactive[str] = reactive("")
     max_length: int = 4
 
+    # Structural layout only. The KEY APPEARANCE (padding/border/colours) lives in
+    # the generated theme CSS (src/theme.py: `PinPad #pin-grid Button`), NOT here:
+    # the theme's app-level `Button { padding: 1 2; border: round }` rule always
+    # outranks a widget's DEFAULT_CSS in Textual — even with !important — so an
+    # override here is silently squeezed out (it collapsed the digit's content row
+    # to nothing, leaving empty bordered boxes). The theme owns the box model.
     DEFAULT_CSS = """
+    /* Compact, self-contained keypad: sizes to its keys and centres itself
+       rather than stretching to fill — the deck panel has little room to spare. */
     PinPad {
         height: auto;
-        width: 100%;
+        width: auto;
+        align: center middle;
     }
 
     PinPad > Vertical {
-        width: 100%;
+        width: auto;
         height: auto;
     }
 
@@ -68,42 +78,23 @@ class PinPad(Widget):
         color: #ffb800;
     }
 
-    /* Keys are 3 rows: round border (top+bottom) + one content row for the
-       digit. The whole pad is then 1 (display) + 12 (grid) = 13 rows, so it
-       fits the ILI9486 panel (≈20 rows under fbterm) without scrolling. */
+    /* 3x4 grid of fixed-width keys (7 cols each). Each key is 3 rows tall — a
+       round border (top+bottom) plus one content row for the digit — so the pad
+       is 1 (display) + 12 (grid) = 13 rows and stays a comfortable touch target. */
     PinPad #pin-grid {
-        width: 100%;
+        width: auto;
         height: auto;
         grid-size: 3 4;
-        grid-columns: 1fr;
-        grid-rows: 3 3 3 3;
-        grid-gutter: 0 1;
+        grid-columns: $deck-key;
+        grid-rows: 3;
+        grid-gutter: 0 $deck-gap;
     }
 
-    /* High-contrast keys: bold amber digits on bordered keys (literal palette
-       colours, not theme vars) so they read on glossy / low-quality displays.
-       The explicit height + padding:0 are essential — the generated theme gives
-       every Button a round border + padding:1, which is 4 rows of chrome and
-       would squeeze the digit out of a shorter key entirely. */
     PinPad #pin-grid Button {
-        width: 100%;
-        height: 3;
-        min-height: 3;
-        padding: 0;
-        content-align: center middle;
-        text-style: bold;
-        color: #ffb800;
-        background: #232130;
-        border: round #4a4660;
-    }
-    PinPad #pin-grid Button:focus {
-        color: #1a1924;
-        background: #00d4aa;
-        border: round #ffb800;
-        text-style: bold;
-    }
-    PinPad #pin-grid Button:hover {
-        background: #2e2c3d;
+        width: $deck-key;
+        min-width: $deck-key;
+        height: $deck-touch;
+        min-height: $deck-touch;
     }
     """
 
@@ -171,14 +162,38 @@ class PinPad(Widget):
             return
 
         if button_id == "btn-backspace":
-            if not self.value:
-                self.post_message(self.PinCleared())
-            else:
-                self.value = self.value[:-1]
+            self._backspace()
         elif button_id.startswith("btn-"):
-            digit = button_id.split("-", 1)[1]
-            if len(self.value) < self.max_length:
-                self.post_message(self.PinDigit(digit))
-                self.value += digit
-                if len(self.value) == self.max_length:
-                    self.post_message(self.PinSubmitted(self.value))
+            self._append_digit(button_id.split("-", 1)[1])
+
+    def on_key(self, event: events.Key) -> None:
+        """Drive the pad from a physical keyboard (e.g. the Crowview Note).
+
+        Digit keys enter a digit, backspace deletes one. Mirrors the on-screen
+        buttons so the login flow is usable without a working pointer (a bare
+        Linux VT delivers no xterm mouse events).
+
+        Args:
+            event: The key event.
+        """
+        if event.key == "backspace":
+            self._backspace()
+            event.stop()
+        elif event.character is not None and event.character.isdigit():
+            self._append_digit(event.character)
+            event.stop()
+
+    def _append_digit(self, digit: str) -> None:
+        """Append a digit, emitting :class:`PinDigit` and auto-submitting at max."""
+        if len(self.value) < self.max_length:
+            self.post_message(self.PinDigit(digit))
+            self.value += digit
+            if len(self.value) == self.max_length:
+                self.post_message(self.PinSubmitted(self.value))
+
+    def _backspace(self) -> None:
+        """Delete the last digit, or emit :class:`PinCleared` when empty."""
+        if not self.value:
+            self.post_message(self.PinCleared())
+        else:
+            self.value = self.value[:-1]

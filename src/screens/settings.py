@@ -49,7 +49,7 @@ class SettingsScreen(DeckScreen):
         content-align: left middle;
         color: $text;
         background: $surface;
-        padding: 0 1;
+        padding: $deck-pad-x;
         border-bottom: solid $border;
     }
     SettingsScreen #settings-scroll {
@@ -65,17 +65,17 @@ class SettingsScreen(DeckScreen):
     SettingsScreen .info {
         height: auto;
         color: $text-muted;
-        padding: 0 1;
+        padding: $deck-pad-x;
     }
     SettingsScreen #settings-footer {
         height: auto;
         align: center middle;
         border-top: solid $border;
-        padding: 0 1;
+        padding: $deck-pad-x;
     }
     SettingsScreen #settings-footer Button {
-        min-height: 3;
-        margin: 0 1;
+        min-height: $deck-touch;
+        margin: 0 $deck-gap;
     }
     """
 
@@ -122,7 +122,7 @@ class SettingsScreen(DeckScreen):
             yield CycleRow("pot:up", "Turn CW + ", KEY_CHOICES, self.cfg.pot.up)
             yield CycleRow("pot:down", "Turn CCW − ", KEY_CHOICES, self.cfg.pot.down)
 
-        with Horizontal(id="settings-footer"):
+        with Horizontal(id="settings-footer", classes="deck-footer"):
             yield Button("Save", id="btn-save", variant="success")
             yield Button("Back", id="btn-back")
 

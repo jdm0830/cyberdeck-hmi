@@ -42,9 +42,9 @@ class _Mounts(App):
 
 
 @pytest.mark.asyncio
-async def test_status_bar_renders_clock_and_net(monkeypatch):
-    monkeypatch.setattr(netinfo, "network_status", lambda: "wlan0 10.0.0.5")
-    monkeypatch.setattr(netinfo, "is_wifi", lambda: True)
+async def test_status_bar_renders_icons_and_clock(monkeypatch):
+    # Icons only (no IP text), and each segment is a click link to its screen.
+    monkeypatch.setattr(netinfo, "status_icons", lambda: "🌐 📶 🖧")
 
     from textual.screen import Screen
 
@@ -57,15 +57,14 @@ async def test_status_bar_renders_clock_and_net(monkeypatch):
         bar = pilot.app.screen.query_one(StatusBar)
         left = str(bar.query_one("#sb-left", Static).render())
         right = str(bar.query_one("#sb-right", Static).render())
-        assert "10.0.0.5" in left and "📶" in left
-        # Right side is HH:MM (optionally prefixed with the jobs counter).
-        assert ":" in right
+        assert "📶" in left and "🖧" in left
+        assert "10.0.0.5" not in left  # no IP text on the bar
+        assert ":" in right  # HH:MM
 
 
 @pytest.mark.asyncio
 async def test_status_bar_offline(monkeypatch):
-    monkeypatch.setattr(netinfo, "network_status", lambda: "offline")
-    monkeypatch.setattr(netinfo, "is_wifi", lambda: False)
+    monkeypatch.setattr(netinfo, "status_icons", lambda: "✖")
 
     from textual.screen import Screen
 
@@ -76,7 +75,7 @@ async def test_status_bar_offline(monkeypatch):
     async with _Mounts(_S()).run_test(size=(60, 20)) as pilot:
         await pilot.pause()
         bar = pilot.app.screen.query_one(StatusBar)
-        assert "offline" in str(bar.query_one("#sb-left", Static).render())
+        assert "✖" in str(bar.query_one("#sb-left", Static).render())
 
 
 @pytest.mark.asyncio
@@ -98,3 +97,54 @@ async def test_navigable_screens_have_status_bar(tmp_path, monkeypatch):
         app.screen.query_one("#menu-btn-get-started").press()
         await pilot.pause()
         assert app.screen.query(StatusBar)  # welcome has it
+
+
+# --------------------------------------------------------------------------- #
+# dynamic interface enumeration
+# --------------------------------------------------------------------------- #
+
+_IP_ADDR = """\
+1: lo    inet 127.0.0.1/8 scope host lo\\       valid_lft forever
+2: wlp194s0    inet 192.168.220.236/24 brd 192.168.220.255 scope global wlp194s0
+3: eth1    inet 10.0.0.5/24 brd 10.0.0.255 scope global eth1
+"""
+
+
+def test_parse_ip_addr():
+    ips = netinfo.parse_ip_addr(_IP_ADDR)
+    assert ips == {"lo": "127.0.0.1", "wlp194s0": "192.168.220.236", "eth1": "10.0.0.5"}
+
+
+def test_build_interfaces_classifies_and_filters():
+    names = ["lo", "wlp194s0", "eth1", "eth2", "docker0"]
+    ips = {"wlp194s0": "192.168.220.236", "eth1": "10.0.0.5"}
+    wireless = {"wlp194s0"}
+    operstates = {"eth2": "down", "docker0": "up"}
+    physical = {"wlp194s0", "eth1", "eth2"}  # docker0 is virtual -> dropped
+    ifaces = netinfo.build_interfaces(names, ips, wireless, operstates, physical)
+    by_name = {i.name: i for i in ifaces}
+    assert set(by_name) == {"wlp194s0", "eth1", "eth2"}  # lo + docker0 filtered
+    assert by_name["wlp194s0"].kind == "wifi" and by_name["wlp194s0"].up
+    assert by_name["eth1"].kind == "ethernet" and by_name["eth1"].ip == "10.0.0.5"
+    assert by_name["eth2"].up is False  # down, no IP
+
+
+@pytest.mark.asyncio
+async def test_network_screen_mounts_and_lists(monkeypatch):
+    from src.screens.network import NetworkScreen
+
+    monkeypatch.setattr(netinfo, "primary_ip", lambda: "192.168.220.236")
+    monkeypatch.setattr(
+        netinfo,
+        "list_interfaces",
+        lambda: [
+            netinfo.NetIface("wlp194s0", "wifi", "192.168.220.236", True, ssid="home"),
+            netinfo.NetIface("eth1", "ethernet", "10.0.0.5", True),
+            netinfo.NetIface("eth2", "ethernet", None, False),
+        ],
+    )
+    async with _Mounts(NetworkScreen()).run_test(size=(60, 20)) as pilot:
+        await pilot.pause()
+        body = str(pilot.app.screen.query_one("#net-body", Static).render())
+        assert "home" in body and "eth1" in body and "eth2" in body
+        assert "10.0.0.5" in body

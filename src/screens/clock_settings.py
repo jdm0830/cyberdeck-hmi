@@ -31,29 +31,28 @@ class ClockSettingsScreen(DeckScreen):
         content-align: left middle;
         color: $text;
         background: $surface;
-        padding: 0 1;
+        padding: $deck-pad-x;
         border-bottom: solid $border;
     }
     ClockSettingsScreen #clk-preview {
-        height: 3;
+        height: $deck-touch;
         content-align: center middle;
         color: $accent;
         text-style: bold;
     }
-    ClockSettingsScreen #clk-scroll { width: 100%; height: 1fr; padding: 0 1; }
+    ClockSettingsScreen #clk-scroll { width: 100%; height: 1fr; padding: $deck-pad-x; }
     ClockSettingsScreen #clk-footer {
         height: auto;
         align: center middle;
         border-top: solid $border;
     }
-    ClockSettingsScreen #clk-footer Button { min-height: 3; margin: 0 1; }
+    ClockSettingsScreen #clk-footer Button { min-height: $deck-touch; margin: 0 $deck-gap; }
     """
 
     def __init__(self, store: PrefsStore | None = None, **kwargs) -> None:
         super().__init__(**kwargs)
         self._store = store or PrefsStore()
         self.prefs = self._store.load()
-        self._timer = None
 
     def compose_content(self) -> ComposeResult:
         yield Static("🕐  Clock", id="clk-header")
@@ -63,17 +62,9 @@ class ClockSettingsScreen(DeckScreen):
             yield CycleRow("clock:timezone", "Timezone", TIMEZONES, self.prefs.clock.timezone)
             yield CycleRow("clock:seconds", "Seconds", _BOOLS, _b(self.prefs.clock.show_seconds))
             yield CycleRow("clock:date", "Show date", _BOOLS, _b(self.prefs.clock.show_date))
-        with Horizontal(id="clk-footer"):
+        with Horizontal(id="clk-footer", classes="deck-footer"):
             yield Button("Save", id="btn-save", variant="success")
             yield Button("Back", id="btn-back")
-
-    def on_mount(self) -> None:
-        self._timer = self.set_interval(1.0, self._update_preview)
-
-    def on_unmount(self) -> None:
-        if self._timer is not None:
-            self._timer.stop()
-            self._timer = None
 
     def _update_preview(self) -> None:
         import contextlib

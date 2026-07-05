@@ -9,7 +9,8 @@ Two sources are merged into one tray:
 * **Detached jobs** — external processes launched with ``run_detached`` and
   recorded in :data:`src.services.jobs.registry`. Signalled with ``os.kill``.
 
-The list refreshes on an interval so finished work disappears on its own.
+The list is built on open and rebuilt after a kill or the Refresh button (no
+polling timer — rebuilding the tree each tick is too costly on the SPI panel).
 """
 
 from __future__ import annotations
@@ -49,48 +50,45 @@ class JobsScreen(DeckScreen):
         content-align: left middle;
         color: $text;
         background: $surface;
-        padding: 0 1;
+        padding: $deck-pad-x;
         border-bottom: solid $border;
     }
-    JobsScreen #jobs-scroll { width: 100%; height: 1fr; padding: 0 1; }
+    JobsScreen #jobs-scroll { width: 100%; height: 1fr; padding: $deck-pad-x; }
     JobsScreen #jobs-empty { height: auto; color: $text-muted; padding: 1 0; }
     JobsScreen .job-row { height: auto; width: 100%; }
     JobsScreen .job-label {
         width: 1fr;
-        height: 3;
+        height: $deck-touch;
         content-align: left middle;
         color: $text;
-        padding: 0 1;
+        padding: $deck-pad-x;
     }
-    JobsScreen .job-row Button { min-width: 8; min-height: 3; margin: 0 1; }
+    JobsScreen .job-row Button { min-width: $deck-btn-min; min-height: $deck-touch; margin: 0 $deck-gap; }
     JobsScreen #jobs-footer {
         height: auto;
         align: center middle;
         border-top: solid $border;
     }
-    JobsScreen #jobs-footer Button { min-height: 3; margin: 0 1; }
+    JobsScreen #jobs-footer Button { min-height: $deck-touch; margin: 0 $deck-gap; }
     """
 
     def __init__(self, registry: JobRegistry | None = None, **kwargs) -> None:
         super().__init__(**kwargs)
         self._registry = registry if registry is not None else default_registry
-        self._timer = None
         self._worker_index: dict[int, Worker] = {}
 
     def compose_content(self) -> ComposeResult:
         yield Static("🛠  Running Jobs", id="jobs-header")
         yield VerticalScroll(id="jobs-scroll")
-        with Horizontal(id="jobs-footer"):
+        with Horizontal(id="jobs-footer", classes="deck-footer"):
+            yield Button("Refresh", id="btn-refresh", variant="primary")
             yield Button("Back", id="btn-back")
 
     def on_mount(self) -> None:
+        # On-demand only: build the list on open and after a kill/Refresh. No 2s
+        # timer — rebuilding the widget tree every tick is the single most
+        # expensive recurring repaint on the SPI panel.
         self._schedule_refresh()
-        self._timer = self.set_interval(2.0, self._schedule_refresh)
-
-    def on_unmount(self) -> None:
-        if self._timer is not None:
-            self._timer.stop()
-            self._timer = None
 
     def _schedule_refresh(self) -> None:
         self.run_worker(self._refresh(), name="_jobs_refresh", exclusive=True)
@@ -147,6 +145,8 @@ class JobsScreen(DeckScreen):
         bid = event.button.id or ""
         if bid == "btn-back":
             self.action_back()
+        elif bid == "btn-refresh":
+            self._schedule_refresh()
         elif bid.startswith("kill-job--"):
             self._kill_job(bid.removeprefix("kill-job--"))
         elif bid.startswith("kill-worker--"):

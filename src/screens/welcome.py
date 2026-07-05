@@ -13,8 +13,12 @@ from ._base import DeckScreen
 _HELP = """\
 [b]Welcome to CyberDeckOS[/b]
 
-A pocket hacking deck — a Flipper-style launcher for the tools on this device,
-driven entirely by the ESP32-C3 controller (joystick, 7 buttons, a knob).
+A pocket pentesting & security tool — a launcher for the utilities on this
+device. Drive it by touch (tap to select, swipe to scroll or go back) or the
+attached controller.
+
+Browse [b]Explore[/b] and tap any tool; if it isn't installed yet you'll be
+offered to fetch just that one, then it runs.
 
 [b $accent]Controls[/]
   • [b]Joystick[/b]  move around the menus (up / down / left / right)
@@ -32,15 +36,16 @@ driven entirely by the ESP32-C3 controller (joystick, 7 buttons, a knob).
 [b $accent]Tip[/]
   Tools launch in a full-screen terminal; press [b]Ctrl-C[/b] or quit the tool to
   return here. Dangerous actions ask for confirmation first.
-  Tools that aren't installed show greyed-out [dim]·n/a[/] — tap [b]Install Tools[/b]
-  below to fetch them via apt.
+  A tool that isn't installed shows a dimmed [dim]·get[/] badge — tap it to fetch
+  just that one (apt / pipx / go), then it runs. Each Explore section has a
+  [b]Get all[/b] in its corner to fetch that whole category.
 
 Press [b]B[/b] / Esc (or the Back button) to return to the menu.
 """
 
 
 class WelcomeScreen(DeckScreen):
-    """Static, scrollable how-to-use guide."""
+    """Scrollable how-to-use guide."""
 
     BINDINGS = [("escape", "back", "Back")]
 
@@ -51,31 +56,31 @@ class WelcomeScreen(DeckScreen):
         content-align: left middle;
         color: $text;
         background: $surface;
-        padding: 0 1;
+        padding: $deck-pad-x;
         border-bottom: solid $border;
     }
-    WelcomeScreen #welcome-scroll { width: 100%; height: 1fr; padding: 0 1; }
+    WelcomeScreen #welcome-scroll { width: 100%; height: 1fr; padding: $deck-pad-x; }
     WelcomeScreen #welcome-body { height: auto; }
+    /* Slim footer strip: just Back, tucked bottom-right. Tools are installed
+       from Explore — per tool, or per section from that category's footer. */
     WelcomeScreen #welcome-footer {
         height: auto;
-        align: center middle;
+        align: right middle;
         border-top: solid $border;
+        padding: $deck-pad-x;
     }
-    WelcomeScreen #welcome-footer Button { min-height: 3; margin: 0 1; }
+    WelcomeScreen #welcome-footer Button { margin: 0 $deck-gap; }
     """
 
     def compose_content(self) -> ComposeResult:
         yield Static("👋  Get Started", id="welcome-header")
         with VerticalScroll(id="welcome-scroll"):
             yield Static(_HELP, id="welcome-body", markup=True)
-        with Horizontal(id="welcome-footer"):
-            yield Button("Install Tools", id="btn-install-tools", variant="success")
+        with Horizontal(id="welcome-footer", classes="deck-footer"):
             yield Button("Back", id="btn-back")
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
-        if event.button.id == "btn-install-tools":
-            self.app.push_screen("install")
-        elif event.button.id == "btn-back":
+        if event.button.id == "btn-back":
             self.action_back()
 
     def action_back(self) -> None:

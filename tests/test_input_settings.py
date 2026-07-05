@@ -156,8 +156,9 @@ async def test_settings_screen_edits_and_saves(tmp_path):
 def test_default_main_menu_structure():
     items = default_main_menu()
     by_id = {i.id: i for i in items}
-    # Root has Get Started, Explore, the Controls/Notes quick-access, Settings, Power.
-    assert {"get-started", "explore", "controls", "notes", "settings", "power"} <= set(by_id)
+    # Root has Get Started, Explore, the Controls quick-access, Net Modes, Settings, Power.
+    assert {"get-started", "explore", "controls", "netmodes", "settings", "power"} <= set(by_id)
+    assert "notes" not in by_id
     assert by_id["get-started"].action == "screen:welcome"
     assert by_id["controls"].action == "screen:controls"
     # Settings submenu holds the config/system screens.

@@ -101,8 +101,10 @@ async def test_vpn_screen_mounts_connected(monkeypatch):
         body = screen.query_one("#vpn-body", Static)
         assert "Running" in str(body.render())
         assert "100.64.0.5" in str(body.render())
-        # Controls enabled when tailscale is available.
-        assert screen.query_one("#btn-connect", Button).disabled is False
+        # Toggle enabled and reads "Disconnect" when the link is up.
+        toggle = screen.query_one("#btn-toggle", Button)
+        assert toggle.disabled is False
+        assert str(toggle.label) == "Disconnect"
 
 
 @pytest.mark.asyncio
@@ -117,9 +119,8 @@ async def test_vpn_screen_not_installed(monkeypatch):
         await pilot.pause()
         body = screen.query_one("#vpn-body", Static)
         assert "not available" in str(body.render())
-        # Connect / Disconnect disabled when the binary is absent.
-        assert screen.query_one("#btn-connect", Button).disabled is True
-        assert screen.query_one("#btn-disconnect", Button).disabled is True
+        # The connect/disconnect toggle is disabled when the binary is absent.
+        assert screen.query_one("#btn-toggle", Button).disabled is True
 
 
 @pytest.mark.asyncio

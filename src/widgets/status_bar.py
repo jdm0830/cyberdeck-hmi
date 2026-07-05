@@ -35,8 +35,17 @@ class StatusBar(Widget):
         color: $text-muted;
     }
     StatusBar Horizontal { height: 1; width: 100%; }
-    StatusBar #sb-left  { width: 1fr; height: 1; content-align: left middle; padding: 0 1; }
-    StatusBar #sb-right { width: auto; height: 1; content-align: right middle; padding: 0 1; }
+    StatusBar #sb-left  { width: 1fr; height: 1; content-align: left middle; padding: $deck-pad-x; }
+    StatusBar #sb-right { width: auto; height: 1; content-align: right middle; padding: $deck-pad-x; }
+    /* Segments are [@click] links but shouldn't look like hyperlinks: no
+       underline, same muted colour as the bar, just a subtle highlight on tap. */
+    StatusBar Static {
+        link-color: $text-muted;
+        link-style: none;
+        link-color-hover: $text;
+        link-background-hover: $surface;
+        link-style-hover: none;
+    }
     """
 
     def __init__(self, **kwargs) -> None:
@@ -53,9 +62,11 @@ class StatusBar(Widget):
         self._last_right: str | None = None
 
     def compose(self) -> ComposeResult:
+        # markup=True so each segment can be a [@click=…] link to its detail
+        # screen (touch/mouse both dispatch it).
         with Horizontal():
-            yield Static("", id="sb-left")
-            yield Static("", id="sb-right")
+            yield Static("", id="sb-left", markup=True)
+            yield Static("", id="sb-right", markup=True)
 
     def on_mount(self) -> None:
         self._refresh_net()
@@ -69,9 +80,8 @@ class StatusBar(Widget):
             self._timer = None
 
     def _refresh_net(self) -> None:
-        glyph = "📶" if netinfo.is_wifi() else "🌐"
-        status = netinfo.network_status()
-        self._net = f"{glyph} {status}" if status != "offline" else "✖ offline"
+        # Icons only (no IP text) — one per live interface, built dynamically.
+        self._net = netinfo.status_icons()
 
     def _refresh_bat(self) -> None:
         try:
@@ -103,8 +113,13 @@ class StatusBar(Widget):
             self._refresh_bat()
         jobs = self._running_jobs()
         clock = self._clock()
-        right = f"⚙ {jobs}   {clock}" if jobs else clock
-        left = f"{self._bat}   {self._net}" if self._bat else self._net
+        # Each segment is a click link to its detail screen (app.action_open).
+        clock_seg = f"[@click=app.open('clock')]{clock}[/]"
+        jobs_seg = f"[@click=app.open('jobs')]⚙ {jobs}[/]   "
+        right = f"{jobs_seg}{clock_seg}" if jobs else clock_seg
+        net_seg = f"[@click=app.open('network')]{self._net}[/]"
+        bat_seg = f"[@click=app.open('battery')]{self._bat}[/]   "
+        left = f"{bat_seg}{net_seg}" if self._bat else net_seg
         try:
             if left != self._last_left:
                 self.query_one("#sb-left", Static).update(left)

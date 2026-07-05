@@ -35,10 +35,10 @@ class VpnScreen(DeckScreen):
         content-align: left middle;
         color: $text;
         background: $surface;
-        padding: 0 1;
+        padding: $deck-pad-x;
         border-bottom: solid $border;
     }
-    VpnScreen #vpn-scroll { width: 100%; height: 1fr; padding: 0 1; }
+    VpnScreen #vpn-scroll { width: 100%; height: 1fr; padding: $deck-pad-x; }
     VpnScreen #vpn-body { height: auto; }
     VpnScreen .info { height: auto; color: $text-muted; padding: 1 0; }
     VpnScreen #vpn-footer {
@@ -46,7 +46,7 @@ class VpnScreen(DeckScreen):
         align: center middle;
         border-top: solid $border;
     }
-    VpnScreen #vpn-footer Button { min-height: 3; margin: 0 1; }
+    VpnScreen #vpn-footer Button { min-height: $deck-touch; margin: 0 $deck-gap; }
     """
 
     def __init__(self, **kwargs) -> None:
@@ -57,9 +57,11 @@ class VpnScreen(DeckScreen):
         yield Static("🔒  VPN", id="vpn-header")
         with VerticalScroll(id="vpn-scroll"):
             yield Static("Reading tailscale status…", id="vpn-body", markup=True)
-        with Horizontal(id="vpn-footer"):
-            yield Button("Connect", id="btn-connect", variant="success")
-            yield Button("Disconnect", id="btn-disconnect", variant="error")
+        with Horizontal(id="vpn-footer", classes="deck-footer"):
+            # One state-aware toggle (Connect when down / Disconnect when up)
+            # rather than both — three footer buttons fit the panel and leave
+            # room for Back, and we never offer Disconnect while already stopped.
+            yield Button("Connect", id="btn-toggle", variant="success")
             yield Button("Refresh", id="btn-refresh")
             yield Button("Back", id="btn-back")
 
@@ -99,9 +101,12 @@ class VpnScreen(DeckScreen):
     def _sync_buttons(self) -> None:
         st = self._status
         available = bool(st and st.available)
+        connected = bool(st and st.connected)
         with contextlib.suppress(NoMatches):
-            self.query_one("#btn-connect", Button).disabled = not available
-            self.query_one("#btn-disconnect", Button).disabled = not available
+            toggle = self.query_one("#btn-toggle", Button)
+            toggle.label = "Disconnect" if connected else "Connect"
+            toggle.variant = "error" if connected else "success"
+            toggle.disabled = not available
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
         bid = event.button.id
@@ -110,10 +115,9 @@ class VpnScreen(DeckScreen):
         elif bid == "btn-refresh":
             self._reload()
             self.app.notify("Refreshed tailscale status")
-        elif bid == "btn-connect":
-            self._run(vpn.UP_COMMAND)
-        elif bid == "btn-disconnect":
-            self._run(vpn.DOWN_COMMAND)
+        elif bid == "btn-toggle":
+            connected = bool(self._status and self._status.connected)
+            self._run(vpn.DOWN_COMMAND if connected else vpn.UP_COMMAND)
 
     def _run(self, command: str) -> None:
         if not (self._status and self._status.available):

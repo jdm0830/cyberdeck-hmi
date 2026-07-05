@@ -69,7 +69,7 @@ class OnScreenKeyboard(Widget):
         width: 100%;
         background: $surface;
         border-top: solid $border;
-        padding: 0 1;
+        padding: $deck-pad-x;
     }
     OnScreenKeyboard .osk-row {
         width: 100%;
@@ -77,7 +77,7 @@ class OnScreenKeyboard(Widget):
         content-align: center middle;
     }
     OnScreenKeyboard Button {
-        min-height: 3;
+        min-height: $deck-touch;
         content-align: center middle;
     }
     OnScreenKeyboard #osk-controls {

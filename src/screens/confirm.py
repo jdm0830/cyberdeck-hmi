@@ -5,7 +5,7 @@
 from __future__ import annotations
 
 from textual.app import ComposeResult
-from textual.containers import Center, Vertical
+from textual.containers import Horizontal, Vertical
 from textual.screen import ModalScreen
 from textual.widgets import Button, Static
 
@@ -39,16 +39,18 @@ class ConfirmScreen(ModalScreen[bool]):
         content-align: center middle;
         color: $text-muted;
         height: auto;
-        margin: 1 0;
+        margin: $deck-gap 0;
     }
     ConfirmScreen #confirm-buttons {
         height: auto;
-        content-align: center middle;
+        width: 100%;
+        align: center middle;
     }
     ConfirmScreen Button {
-        min-height: 3;
-        width: 40%;
-        margin: 0 1;
+        min-height: $deck-touch;
+        width: 1fr;
+        max-width: 20;
+        margin: 0 $deck-gap;
     }
     """
 
@@ -76,7 +78,7 @@ class ConfirmScreen(ModalScreen[bool]):
         with Vertical():
             yield Static(self._title_text, id="confirm-title")
             yield Static(self._message_text, id="confirm-message")
-            with Center(id="confirm-buttons"):
+            with Horizontal(id="confirm-buttons"):
                 yield Button("Cancel", id="btn-cancel", variant="default")
                 yield Button("OK", id="btn-ok", variant="error")
 

@@ -44,11 +44,6 @@ async def main(cols: int, rows: int) -> None:
         app.screen.query_one("#menu-btn-get-started").press()
         await pilot.pause()
         shot(app, "2-welcome")
-        app.screen.query_one("#btn-install-tools").press()
-        await pilot.pause()
-        shot(app, "2b-install-wizard")
-        app.screen.query_one("#btn-back").press()  # wizard -> welcome
-        await pilot.pause()
         app.screen.query_one("#btn-back").press()  # welcome -> menu
         await pilot.pause()
 

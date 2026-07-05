@@ -159,7 +159,7 @@ class Breadcrumb(Widget):
     Breadcrumb {
         height: auto;
         content-align: left middle;
-        padding: 0 1;
+        padding: $deck-pad-x;
     }
     """
 

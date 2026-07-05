@@ -31,6 +31,9 @@ class CyberDeckApp(App):
         self.config_path = config_path
         self.windowed = windowed
         self.cfg: Config | None = None
+        # Current layout density; drives the $deck-* CSS tokens (see src/layout.py).
+        # None until first sized, so the first on_resize always applies tokens.
+        self._compact: bool | None = None
         # User preferences (clock, …) — read by the status bar; defaults until mount.
         from .services.prefs import Preferences
 
@@ -74,8 +77,8 @@ class CyberDeckApp(App):
         from .screens.display import DisplayScreen
         from .screens.install_wizard import InstallWizardScreen
         from .screens.jobs_screen import JobsScreen
+        from .screens.network import NetworkScreen
         from .screens.network_modes import NetworkModesScreen
-        from .screens.notes_screen import NotesScreen
         from .screens.power_screen import BatteryScreen
         from .screens.screensaver import ScreenSaverScreen
         from .screens.settings import SettingsScreen
@@ -96,7 +99,7 @@ class CyberDeckApp(App):
         self.install_screen(ScreenSaverScreen(), name="screensaver")
         self.install_screen(ControlCenterScreen(), name="controls")
         self.install_screen(NetworkModesScreen(), name="netmodes")
-        self.install_screen(NotesScreen(), name="notes")
+        self.install_screen(NetworkScreen(), name="network")
         self.install_screen(SettingsScreen(), name="input")  # ESP32 input editor
 
         # Watch the config file for live changes (auto-cancelled on app exit).
@@ -121,6 +124,29 @@ class CyberDeckApp(App):
 
         # Push the loader as the first screen
         self.push_screen("loader")
+
+    def get_css_variables(self) -> dict[str, str]:
+        """Merge the layout design tokens into the CSS variable namespace.
+
+        Available to every stylesheet — the generated theme and every widget's
+        DEFAULT_CSS — so all components size from the same $deck-* reference.
+        """
+        from . import layout
+
+        variables = super().get_css_variables()
+        compact = self._compact if self._compact is not None else True
+        variables.update(layout.tokens(compact))
+        return variables
+
+    def on_resize(self, event) -> None:
+        """Re-flow the whole UI when the terminal crosses the density breakpoint."""
+        from . import layout
+
+        compact = layout.is_compact(event.size.width, event.size.height)
+        if compact != self._compact:
+            self._compact = compact
+            # Re-emit $deck-* tokens at the new density and restyle everything.
+            self.refresh_css()
 
     def on_key(self, event) -> None:
         if getattr(self, "_idle", None) is not None:
@@ -226,6 +252,21 @@ class CyberDeckApp(App):
         if cfg is not None and not cfg.menu.items:
             cfg.menu.items = default_main_menu()
         return MenuScreen(config=cfg)
+
+    # Screens the status-bar segments link to (see StatusBar / [@click=app.open]).
+    _STATUS_TARGETS = {"battery", "network", "jobs", "clock"}
+
+    def action_open(self, screen: str) -> None:
+        """Open a status-bar detail screen, unless we're already on it."""
+        if screen not in self._STATUS_TARGETS:
+            return
+        current = getattr(self.screen, "name", None)
+        if current == screen:
+            return
+        try:
+            self.push_screen(screen)
+        except Exception:
+            logger.debug("status-bar open(%s) failed", screen, exc_info=True)
 
     def action_quit(self) -> None:
         """Graceful exit handler."""

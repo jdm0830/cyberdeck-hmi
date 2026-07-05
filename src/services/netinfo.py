@@ -10,10 +10,17 @@ address — this only sets the kernel's default-route source, it sends nothing.
 from __future__ import annotations
 
 import socket
+from dataclasses import dataclass
 from pathlib import Path
 
 PROC_ROUTE = Path("/proc/net/route")
 PROC_WIRELESS = Path("/proc/net/wireless")
+NET_CLASS = Path("/sys/class/net")
+
+# Icon per interface kind — the status bar and network screen both loop over the
+# live interfaces and pick from here, so adding a kind is a one-line change.
+# Ethernet = 🖧 (the wired-LAN glyph), NOT a power plug.
+KIND_ICON = {"wifi": "📶", "ethernet": "🖧", "other": "🔗"}
 
 
 def parse_default_iface(route_text: str) -> str | None:
@@ -93,3 +100,112 @@ def network_status() -> str:
 def is_wifi() -> bool:
     iface = default_iface()
     return bool(iface and iface in parse_wireless_ifaces(_read(PROC_WIRELESS)))
+
+
+# --------------------------------------------------------------------------- #
+# Dynamic interface enumeration — the status bar + network screen loop over this
+# instead of hard-coding wifi / eth1 / eth2.
+# --------------------------------------------------------------------------- #
+
+
+@dataclass(frozen=True)
+class NetIface:
+    """One network interface as the UI cares about it."""
+
+    name: str
+    kind: str  # "wifi" | "ethernet" | "other"
+    ip: str | None
+    up: bool
+    ssid: str | None = None
+
+    @property
+    def icon(self) -> str:
+        return KIND_ICON.get(self.kind, KIND_ICON["other"])
+
+    @property
+    def label(self) -> str:
+        """SSID for associated Wi-Fi, else the kernel name."""
+        return self.ssid or self.name
+
+
+def parse_ip_addr(text: str) -> dict[str, str]:
+    """Map iface -> first IPv4 from ``ip -o -4 addr show`` output.
+
+    Line shape: ``2: wlp194s0    inet 192.168.220.236/24 brd … scope global …``
+    """
+    out: dict[str, str] = {}
+    for line in text.splitlines():
+        parts = line.split()
+        if len(parts) >= 4 and parts[2] == "inet":
+            out.setdefault(parts[1], parts[3].split("/", 1)[0])
+    return out
+
+
+def build_interfaces(
+    names: list[str],
+    ips: dict[str, str],
+    wireless: set[str],
+    operstates: dict[str, str],
+    physical: set[str],
+) -> list[NetIface]:
+    """Pure classifier: fold the raw readings into NetIface rows (no SSID yet).
+
+    Loopback and virtual (docker/veth/bridge — anything without a physical
+    ``device``) interfaces are dropped so the UI shows only real links.
+    """
+    out: list[NetIface] = []
+    for name in names:
+        if name == "lo" or name not in physical:
+            continue
+        kind = "wifi" if name in wireless else "ethernet"
+        ip = ips.get(name)
+        up = operstates.get(name, "") == "up" or ip is not None
+        out.append(NetIface(name=name, kind=kind, ip=ip, up=up))
+    return out
+
+
+def _ip_addr_text() -> str:
+    try:
+        import subprocess
+
+        out = subprocess.run(
+            ["ip", "-o", "-4", "addr", "show"],
+            capture_output=True,
+            text=True,
+            timeout=1,
+        )
+        return out.stdout
+    except Exception:  # noqa: BLE001 - status bar must never crash
+        return ""
+
+
+def list_interfaces() -> list[NetIface]:
+    """Enumerate the device's real network interfaces, dynamically.
+
+    Reads ``/sys/class/net`` for the interface list + kind + link state and
+    ``ip`` for addresses, then fills the SSID for any associated Wi-Fi.
+    """
+    try:
+        names = sorted(p.name for p in NET_CLASS.iterdir())
+    except OSError:
+        return []
+    ips = parse_ip_addr(_ip_addr_text())
+    wireless = {n for n in names if (NET_CLASS / n / "wireless").exists()}
+    physical = {n for n in names if (NET_CLASS / n / "device").exists()}
+    operstates = {n: _read(NET_CLASS / n / "operstate").strip() for n in names}
+
+    ifaces = build_interfaces(names, ips, wireless, operstates, physical)
+    # Fill SSID for Wi-Fi that's up (one iwgetid per associated radio).
+    return [
+        NetIface(i.name, i.kind, i.ip, i.up, wifi_ssid(i.name) if i.kind == "wifi" and i.up else None)
+        for i in ifaces
+    ]
+
+
+def status_icons() -> str:
+    """Space-joined icons for the status bar: 🌐 (internet) + one per live link."""
+    icons: list[str] = []
+    if primary_ip() is not None:
+        icons.append("🌐")
+    icons.extend(i.icon for i in list_interfaces() if i.up)
+    return " ".join(icons) if icons else "✖"

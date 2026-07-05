@@ -43,56 +43,56 @@ class ControlCenterScreen(DeckScreen):
         content-align: left middle;
         color: $text;
         background: $surface;
-        padding: 0 1;
+        padding: $deck-pad-x;
         border-bottom: solid $border;
     }
-    ControlCenterScreen #cc-scroll { width: 100%; height: 1fr; padding: 0 1; }
+    ControlCenterScreen #cc-scroll { width: 100%; height: 1fr; padding: $deck-pad-x; }
     ControlCenterScreen .info { height: auto; color: $text-muted; padding: 1 0; }
     ControlCenterScreen .section { height: auto; color: $primary; text-style: bold; padding: 1 0 0 0; }
     ControlCenterScreen #cc-bright-row {
-        height: 3;
+        height: $deck-touch;
         width: 100%;
     }
     ControlCenterScreen #cc-bright-label {
         width: 1fr;
-        height: 3;
+        height: $deck-touch;
         content-align: left middle;
         color: $text;
-        padding: 0 1;
+        padding: $deck-pad-x;
     }
     ControlCenterScreen #cc-bright-val {
         width: 12;
-        height: 3;
+        height: $deck-touch;
         content-align: center middle;
         color: $secondary;
         text-style: bold;
     }
-    ControlCenterScreen #cc-bright-row Button { min-width: 5; width: 5; min-height: 3; }
+    ControlCenterScreen #cc-bright-row Button { min-width: $deck-stepper; width: $deck-stepper; min-height: $deck-touch; }
     ControlCenterScreen #cc-vol-row {
-        height: 3;
+        height: $deck-touch;
         width: 100%;
     }
     ControlCenterScreen #cc-vol-label {
         width: 1fr;
-        height: 3;
+        height: $deck-touch;
         content-align: left middle;
         color: $text;
-        padding: 0 1;
+        padding: $deck-pad-x;
     }
     ControlCenterScreen #cc-vol-val {
         width: 12;
-        height: 3;
+        height: $deck-touch;
         content-align: center middle;
         color: $secondary;
         text-style: bold;
     }
-    ControlCenterScreen #cc-vol-row Button { min-width: 5; width: 5; min-height: 3; }
+    ControlCenterScreen #cc-vol-row Button { min-width: $deck-stepper; width: $deck-stepper; min-height: $deck-touch; }
     ControlCenterScreen #cc-footer {
         height: auto;
         align: center middle;
         border-top: solid $border;
     }
-    ControlCenterScreen #cc-footer Button { min-height: 3; margin: 0 1; }
+    ControlCenterScreen #cc-footer Button { min-height: $deck-touch; margin: 0 $deck-gap; }
     """
 
     def __init__(self, backlight: Backlight | None = None, **kwargs) -> None:
@@ -127,9 +127,9 @@ class ControlCenterScreen(DeckScreen):
             else:
                 with Horizontal(id="cc-bright-row"):
                     yield Static("Brightness", id="cc-bright-label")
-                    yield Button("‹", id="cc-bright-down")
+                    yield Button("‹", id="cc-bright-down", classes="-flat")
                     yield Static(self._bright_text(), id="cc-bright-val")
-                    yield Button("›", id="cc-bright-up")
+                    yield Button("›", id="cc-bright-up", classes="-flat")
                 if not self._bl.writable:
                     yield Static("⚠ backlight is read-only for this user.", classes="info")
             yield Static(
@@ -146,11 +146,11 @@ class ControlCenterScreen(DeckScreen):
             else:
                 with Horizontal(id="cc-vol-row"):
                     yield Static("Volume", id="cc-vol-label")
-                    yield Button("‹", id="cc-vol-down")
+                    yield Button("‹", id="cc-vol-down", classes="-flat")
                     yield Static(self._vol_text(), id="cc-vol-val")
-                    yield Button("›", id="cc-vol-up")
+                    yield Button("›", id="cc-vol-up", classes="-flat")
 
-        with Horizontal(id="cc-footer"):
+        with Horizontal(id="cc-footer", classes="deck-footer"):
             yield Button("Back", id="btn-back")
 
     # ----------------------------------------------------------------- #

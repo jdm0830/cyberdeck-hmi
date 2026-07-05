@@ -32,22 +32,25 @@ class CycleRow(Widget):
     }
     CycleRow .row-label {
         width: 1fr;
-        height: 3;
+        height: 1;
         content-align: left middle;
         color: $text;
-        padding: 0 1;
+        padding: $deck-pad-x;
     }
     CycleRow .row-value {
-        width: 20;
-        height: 3;
+        width: $deck-field;
+        height: 1;
         content-align: center middle;
         color: $secondary;
         text-style: bold;
     }
+    /* Steppers are flat (class "-flat", see the theme): the border/padding is
+       stripped there so the ‹ › glyph fills this 1-row cell. */
     CycleRow Button {
-        min-width: 5;
-        min-height: 3;
-        width: 5;
+        min-width: $deck-stepper;
+        min-height: 1;
+        height: 1;
+        width: $deck-stepper;
     }
     """
 
@@ -97,9 +100,9 @@ class CycleRow(Widget):
     def compose(self) -> ComposeResult:
         with Horizontal():
             yield Static(self.label, classes="row-label")
-            yield Button("‹", id="row-prev")  # ‹
+            yield Button("‹", id="row-prev", classes="-flat")
             yield Static(self.display, classes="row-value", id="row-value")
-            yield Button("›", id="row-next")  # ›
+            yield Button("›", id="row-next", classes="-flat")
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
         event.stop()

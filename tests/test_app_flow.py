@@ -14,7 +14,56 @@ from textual.widgets import Button, Static
 from src.app import CyberDeckApp
 from src.screens.login import LoginScreen
 from src.screens.menu import MenuScreen
+from src.widgets.menu_grid import MenuGrid
 from src.widgets.onscreen_keyboard import OnScreenKeyboard
+
+_FLEX_CONFIG = """
+meta:
+  name: "Flex"
+boot:
+  splash:
+    duration_ms: 50
+login:
+  enabled: false
+menu:
+  columns: 2
+  items:
+    - {id: a, label: "A", type: command, exec: "echo a"}
+    - {id: b, label: "B", type: command, exec: "echo b"}
+    - {id: c, label: "C", type: command, exec: "echo c"}
+    - {id: d, label: "D", type: command, exec: "echo d"}
+    - {id: e, label: "E", type: command, exec: "echo e"}
+    - {id: f, label: "F", type: command, exec: "echo f"}
+"""
+
+
+async def _menu_at(config_path, size):
+    """Run to the menu at a given terminal size; yield the menu screen."""
+    app = CyberDeckApp(config_path=config_path, windowed=True)
+    async with app.run_test(size=size) as pilot:
+        await pilot.pause()
+        await pilot.press("space")
+        await pilot.pause()
+        assert isinstance(app.screen, MenuScreen)
+        yield app.screen
+
+
+@pytest.mark.asyncio
+async def test_menu_is_compact_on_a_small_panel(isolated_home):
+    """A tiny SPI-sized panel stays compact: -compact class, configured columns."""
+    config_path = _write_config(isolated_home, _FLEX_CONFIG)
+    async for screen in _menu_at(config_path, (60, 20)):
+        assert screen.has_class("-compact")
+        assert screen.query_one("#menu-grid", MenuGrid).columns == 2
+
+
+@pytest.mark.asyncio
+async def test_menu_flexes_wider_on_a_roomy_display(isolated_home):
+    """A large display drops -compact and widens the grid beyond the base columns."""
+    config_path = _write_config(isolated_home, _FLEX_CONFIG)
+    async for screen in _menu_at(config_path, (160, 50)):
+        assert not screen.has_class("-compact")
+        assert screen.query_one("#menu-grid", MenuGrid).columns > 2
 
 
 @pytest.fixture
@@ -99,6 +148,48 @@ menu:
         for _ in range(4):
             login.query_one("#btn-0", Button).press()
             await pilot.pause()
+        await pilot.pause()
+        assert isinstance(app.screen, MenuScreen)
+
+
+@pytest.mark.asyncio
+async def test_pin_auth_via_physical_keyboard(isolated_home):
+    """A physical keyboard (e.g. the Crowview Note) must drive the PIN pad.
+
+    A bare Linux VT delivers no xterm mouse events, so the pad has to accept
+    digit/backspace keys — not just on-screen button presses.
+    """
+    config_path = _write_config(
+        isolated_home,
+        """
+meta:
+  name: "WithLogin"
+boot:
+  splash:
+    duration_ms: 50
+login:
+  enabled: true
+  method: pin
+  pin_length: 4
+menu:
+  items:
+    - id: hello
+      label: "Hello"
+      type: command
+      exec: "echo hi"
+""",
+    )
+    app = CyberDeckApp(config_path=config_path, windowed=True)
+    async with app.run_test() as pilot:
+        await pilot.pause()
+        await pilot.press("space")  # skip splash -> login
+        await pilot.pause()
+        from src.screens.login import LoginScreen
+
+        assert isinstance(app.screen, LoginScreen)
+        # Default PIN is "0000". A stray digit + backspace must correct cleanly,
+        # then four digits auto-submit and route to the menu.
+        await pilot.press("9", "backspace", "0", "0", "0", "0")
         await pilot.pause()
         assert isinstance(app.screen, MenuScreen)
 

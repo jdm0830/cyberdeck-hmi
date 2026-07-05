@@ -99,7 +99,7 @@ class _Mounts(App):
 
 
 @pytest.mark.asyncio
-async def test_menugrid_greys_missing_tools():
+async def test_menugrid_badges_missing_tools_as_installable():
     items = [
         MenuItem(id="ok", label="Shell", type="command", exec="sh"),
         MenuItem(id="bad", label="Ghost", type="command", exec="not_a_real_cmd_xyz_123"),
@@ -116,8 +116,11 @@ async def test_menugrid_greys_missing_tools():
         bad = pilot.app.query_one("#menu-btn-bad", Button)
         sub = pilot.app.query_one("#menu-btn-sub", Button)
         assert ok.disabled is False
-        assert bad.disabled is True and bad.has_class("unavailable")
-        assert sub.disabled is False  # submenus never greyed
+        # A missing tool stays TAPPABLE (install-on-demand) — dimmed + ·get badge.
+        assert bad.disabled is False
+        assert bad.has_class("unavailable")
+        assert "·get" in str(bad.label)
+        assert sub.disabled is False  # submenus never badged
 
 
 @pytest.mark.asyncio
@@ -241,3 +244,4 @@ class TestInstallMethods:
             [Install("apt", "nmap"), Install("apt", "nmap"), Install("pipx", "wfuzz")]
         )
         assert script.count("nmap") == 1
+

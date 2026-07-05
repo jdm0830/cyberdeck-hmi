@@ -31,10 +31,10 @@ class DisplayScreen(DeckScreen):
         content-align: left middle;
         color: $text;
         background: $surface;
-        padding: 0 1;
+        padding: $deck-pad-x;
         border-bottom: solid $border;
     }
-    DisplayScreen #disp-scroll { width: 100%; height: 1fr; padding: 0 1; }
+    DisplayScreen #disp-scroll { width: 100%; height: 1fr; padding: $deck-pad-x; }
     DisplayScreen .info { height: auto; color: $text-muted; padding: 1 0; }
     DisplayScreen .section { height: auto; color: $primary; text-style: bold; padding: 1 0 0 0; }
     DisplayScreen #disp-footer {
@@ -42,7 +42,7 @@ class DisplayScreen(DeckScreen):
         align: center middle;
         border-top: solid $border;
     }
-    DisplayScreen #disp-footer Button { min-height: 3; margin: 0 1; }
+    DisplayScreen #disp-footer Button { min-height: $deck-touch; margin: 0 $deck-gap; }
     """
 
     def __init__(self, backlight: Backlight | None = None, **kwargs) -> None:
@@ -70,7 +70,7 @@ class DisplayScreen(DeckScreen):
                         "udev rule to grant write access.",
                         classes="info",
                     )
-        with Horizontal(id="disp-footer"):
+        with Horizontal(id="disp-footer", classes="deck-footer"):
             yield Button("Back", id="btn-back")
 
     def on_cycle_row_changed(self, event: CycleRow.Changed) -> None:

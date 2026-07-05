@@ -1,5 +1,5 @@
 [Unit]
-Description=CyberDeckOS TUI on the ILI9486 SPI panel (fbterm + touch bridge, tty1)
+Description=CyberDeckOS TUI (self-detecting launcher: panel/desktop/bare, tty1)
 After=systemd-user-sessions.service cyberdeck-input.service
 # Take tty1 from the login getty.
 Conflicts=getty@tty1.service
@@ -15,11 +15,11 @@ StandardError=journal
 TTYPath=/dev/tty1
 TTYReset=yes
 TTYVHangup=yes
-# fbterm draws to /dev/fb0 + gives a real pty; the bridge (system python3, needs
-# python3-evdev) turns ADS7846 touch into SGR mouse and runs the venv app inside.
-# TEXTUAL_ANIMATIONS=none + fbterm cursor-blink off keep the slow SPI panel sane.
-Environment=TEXTUAL_ANIMATIONS=none
-ExecStart=/usr/bin/fbterm --cursor-interval=0 -- /usr/bin/python3 /opt/cyberdeck-tui/deploy/cyberdeck_touchd.py -- /opt/cyberdeck-tui/.venv/bin/cyberdeckos
+# The launcher (system python3 + python3-evdev) detects the framebuffer + input
+# devices and execs the right stack: on the SPI panel it brings up fbterm + the
+# ADS7846 touch bridge (and sets TEXTUAL_ANIMATIONS=none itself); on a normal
+# display with a pointer it runs the mouse bridge instead.
+ExecStart=/usr/bin/python3 /opt/cyberdeck-tui/deploy/cyberdeck-launch.py
 Restart=always
 RestartSec=2
 

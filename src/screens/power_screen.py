@@ -3,8 +3,9 @@
 """Live battery telemetry: %, status, voltage, est runtime, with a bar.
 
 Backed by :mod:`src.services.power` (``/sys/class/power_supply``). On a dev box
-with no battery the screen shows a friendly note instead of crashing. Refreshes
-once a second; the timer is stopped on unmount.
+with no battery the screen shows a friendly note instead of crashing. Read once
+on open and again on the Refresh button — no polling timer (a per-second repaint
+is too costly on the SPI panel).
 """
 
 from __future__ import annotations
@@ -26,7 +27,7 @@ def _bar(percent: int, width: int = 18) -> str:
 
 
 class BatteryScreen(DeckScreen):
-    """Auto-refreshing battery status from /sys/class/power_supply."""
+    """On-demand battery status from /sys/class/power_supply."""
 
     BINDINGS = [("escape", "back", "Back")]
 
@@ -37,10 +38,10 @@ class BatteryScreen(DeckScreen):
         content-align: left middle;
         color: $text;
         background: $surface;
-        padding: 0 1;
+        padding: $deck-pad-x;
         border-bottom: solid $border;
     }
-    BatteryScreen #bat-scroll { width: 100%; height: 1fr; padding: 0 1; }
+    BatteryScreen #bat-scroll { width: 100%; height: 1fr; padding: $deck-pad-x; }
     BatteryScreen #bat-body { height: auto; }
     BatteryScreen .info { height: auto; color: $text-muted; padding: 1 0; }
     BatteryScreen #bat-footer {
@@ -48,14 +49,13 @@ class BatteryScreen(DeckScreen):
         align: center middle;
         border-top: solid $border;
     }
-    BatteryScreen #bat-footer Button { min-height: 3; margin: 0 1; }
+    BatteryScreen #bat-footer Button { min-height: $deck-touch; margin: 0 $deck-gap; }
     """
 
     def __init__(self, root=None, **kwargs) -> None:
         super().__init__(**kwargs)
         # Allow a sysfs root override for tests; otherwise auto-discover.
         self._root = root
-        self._timer = None
 
     def _read(self) -> power.Battery | None:
         if self._root is not None:
@@ -66,17 +66,14 @@ class BatteryScreen(DeckScreen):
         yield Static("🔋  Battery", id="bat-header")
         with VerticalScroll(id="bat-scroll"):
             yield Static("Reading battery…", id="bat-body", markup=True)
-        with Horizontal(id="bat-footer"):
+        with Horizontal(id="bat-footer", classes="deck-footer"):
+            yield Button("Refresh", id="btn-refresh", variant="primary")
             yield Button("Back", id="btn-back")
 
     def on_mount(self) -> None:
+        # On-demand only: read once on open. No per-second timer (too costly to
+        # repaint on the SPI panel); the Refresh button re-reads on request.
         self._refresh()
-        self._timer = self.set_interval(1.0, self._refresh)
-
-    def on_unmount(self) -> None:
-        if self._timer is not None:
-            self._timer.stop()
-            self._timer = None
 
     def _refresh(self) -> None:
         with contextlib.suppress(NoMatches):
@@ -111,7 +108,9 @@ class BatteryScreen(DeckScreen):
         return "\n".join(lines)
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
-        if event.button.id == "btn-back":
+        if event.button.id == "btn-refresh":
+            self._refresh()
+        elif event.button.id == "btn-back":
             self.action_back()
 
     def action_back(self) -> None:
