@@ -57,7 +57,7 @@ class SystemInfoScreen(DeckScreen):
         yield Static("📊  System Info", id="sys-header")
         with VerticalScroll(id="sys-scroll"):
             yield Static("Reading sensors…", id="sys-body", markup=True)
-        with Horizontal(id="sys-footer"):
+        with Horizontal(id="sys-footer", classes="deck-footer"):
             yield Button("Refresh", id="btn-refresh", variant="primary")
             yield Button("Back", id="btn-back")
 

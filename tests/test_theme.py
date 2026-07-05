@@ -1,6 +1,6 @@
 """Tests for src/theme.generate_tcss (TEST-05)."""
 
-from src.models import ButtonConfig, ThemeConfig
+from src.models import ThemeConfig
 from src.theme import generate_tcss
 
 
@@ -22,10 +22,18 @@ def test_border_style_none_renders():
     assert "border: none" in tcss
 
 
-def test_button_padding_serialized():
-    theme = ThemeConfig(button=ButtonConfig(padding=[0, 3]))
-    tcss = generate_tcss(theme)
-    assert "padding: 0 3" in tcss
+def test_button_padding_is_token_driven():
+    # Button padding is now the density-aware $deck-btn-pad layout token (compact
+    # 3-row buttons on the panel, airier on a roomy display), not a theme literal.
+    tcss = generate_tcss(ThemeConfig())
+    assert "padding: $deck-btn-pad" in tcss
+
+
+def test_button_padding_token_density_values():
+    from src import layout
+
+    assert layout.tokens(compact=True)["deck-btn-pad"] == "0 1"
+    assert layout.tokens(compact=False)["deck-btn-pad"] == "1 2"
 
 
 def test_custom_colors_propagate():

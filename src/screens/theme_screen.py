@@ -77,7 +77,7 @@ class ThemeScreen(DeckScreen):
                     "Changes apply live. Press Save to keep them across reboots.",
                     classes="preview",
                 )
-        with Horizontal(id="thm-footer"):
+        with Horizontal(id="thm-footer", classes="deck-footer"):
             yield Button("Save", id="btn-save", variant="success")
             yield Button("Back", id="btn-back")
 

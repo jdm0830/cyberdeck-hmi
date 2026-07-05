@@ -80,7 +80,7 @@ class JobsScreen(DeckScreen):
     def compose_content(self) -> ComposeResult:
         yield Static("🛠  Running Jobs", id="jobs-header")
         yield VerticalScroll(id="jobs-scroll")
-        with Horizontal(id="jobs-footer"):
+        with Horizontal(id="jobs-footer", classes="deck-footer"):
             yield Button("Refresh", id="btn-refresh", variant="primary")
             yield Button("Back", id="btn-back")
 

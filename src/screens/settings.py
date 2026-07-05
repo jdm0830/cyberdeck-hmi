@@ -122,7 +122,7 @@ class SettingsScreen(DeckScreen):
             yield CycleRow("pot:up", "Turn CW + ", KEY_CHOICES, self.cfg.pot.up)
             yield CycleRow("pot:down", "Turn CCW − ", KEY_CHOICES, self.cfg.pot.down)
 
-        with Horizontal(id="settings-footer"):
+        with Horizontal(id="settings-footer", classes="deck-footer"):
             yield Button("Save", id="btn-save", variant="success")
             yield Button("Back", id="btn-back")
 

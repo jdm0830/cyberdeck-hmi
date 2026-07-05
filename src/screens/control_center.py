@@ -150,7 +150,7 @@ class ControlCenterScreen(DeckScreen):
                     yield Static(self._vol_text(), id="cc-vol-val")
                     yield Button("›", id="cc-vol-up", classes="-flat")
 
-        with Horizontal(id="cc-footer"):
+        with Horizontal(id="cc-footer", classes="deck-footer"):
             yield Button("Back", id="btn-back")
 
     # ----------------------------------------------------------------- #

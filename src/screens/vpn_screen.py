@@ -57,7 +57,7 @@ class VpnScreen(DeckScreen):
         yield Static("🔒  VPN", id="vpn-header")
         with VerticalScroll(id="vpn-scroll"):
             yield Static("Reading tailscale status…", id="vpn-body", markup=True)
-        with Horizontal(id="vpn-footer"):
+        with Horizontal(id="vpn-footer", classes="deck-footer"):
             # One state-aware toggle (Connect when down / Disconnect when up)
             # rather than both — three footer buttons fit the panel and leave
             # room for Back, and we never offer Disconnect while already stopped.

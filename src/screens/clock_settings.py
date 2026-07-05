@@ -62,7 +62,7 @@ class ClockSettingsScreen(DeckScreen):
             yield CycleRow("clock:timezone", "Timezone", TIMEZONES, self.prefs.clock.timezone)
             yield CycleRow("clock:seconds", "Seconds", _BOOLS, _b(self.prefs.clock.show_seconds))
             yield CycleRow("clock:date", "Show date", _BOOLS, _b(self.prefs.clock.show_date))
-        with Horizontal(id="clk-footer"):
+        with Horizontal(id="clk-footer", classes="deck-footer"):
             yield Button("Save", id="btn-save", variant="success")
             yield Button("Back", id="btn-back")
 

@@ -68,7 +68,7 @@ class NetworkModesScreen(DeckScreen):
                 "Bridge = inline tap (no IP, transparent pass-through).",
                 classes="info",
             )
-        with Horizontal(id="nm-footer"):
+        with Horizontal(id="nm-footer", classes="deck-footer"):
             yield Button("Start", id="btn-start", variant="success")
             yield Button("Stop", id="btn-stop", variant="error")
             yield Button("Back", id="btn-back")

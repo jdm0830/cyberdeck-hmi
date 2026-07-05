@@ -92,7 +92,7 @@ class InstallWizardScreen(DeckScreen):
                             ["install", "skip"],
                             "install",
                         )
-        with Horizontal(id="iw-footer"):
+        with Horizontal(id="iw-footer", classes="deck-footer"):
             if self._missing:
                 yield Button("Install Selected", id="btn-install", variant="success")
             yield Button("Back", id="btn-back")

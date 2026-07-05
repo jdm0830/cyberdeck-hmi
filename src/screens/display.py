@@ -70,7 +70,7 @@ class DisplayScreen(DeckScreen):
                         "udev rule to grant write access.",
                         classes="info",
                     )
-        with Horizontal(id="disp-footer"):
+        with Horizontal(id="disp-footer", classes="deck-footer"):
             yield Button("Back", id="btn-back")
 
     def on_cycle_row_changed(self, event: CycleRow.Changed) -> None:

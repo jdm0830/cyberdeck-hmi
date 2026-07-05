@@ -55,10 +55,12 @@ _BASE: dict[str, str] = {
 # Density-varying metrics:
 #  - deck-field: the value column narrows on the panel so a label + value +
 #    steppers row still fits ~53 columns without clipping.
-#  - deck-tile-pad: menu tiles lose their vertical padding on the panel so a full
-#    grid of tiles + the back bar fits 20 rows without the bar overlapping them.
-_ROOMY: dict[str, str] = {**_BASE, "deck-field": "20", "deck-tile-pad": "1 2"}
-_COMPACT: dict[str, str] = {**_BASE, "deck-field": "14", "deck-tile-pad": "0 1"}
+#  - deck-btn-pad: EVERY bordered button (menu tiles + action buttons) loses its
+#    vertical padding on the panel — a round border already costs 2 rows, so
+#    padding:0 gives a compact 3-row button instead of an oversized 5-row one,
+#    and the roomy display keeps the taller, airier look.
+_ROOMY: dict[str, str] = {**_BASE, "deck-field": "20", "deck-btn-pad": "1 2"}
+_COMPACT: dict[str, str] = {**_BASE, "deck-field": "14", "deck-btn-pad": "0 1"}
 
 
 def tokens(compact: bool) -> dict[str, str]:

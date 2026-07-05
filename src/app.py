@@ -77,6 +77,7 @@ class CyberDeckApp(App):
         from .screens.display import DisplayScreen
         from .screens.install_wizard import InstallWizardScreen
         from .screens.jobs_screen import JobsScreen
+        from .screens.network import NetworkScreen
         from .screens.network_modes import NetworkModesScreen
         from .screens.power_screen import BatteryScreen
         from .screens.screensaver import ScreenSaverScreen
@@ -98,6 +99,7 @@ class CyberDeckApp(App):
         self.install_screen(ScreenSaverScreen(), name="screensaver")
         self.install_screen(ControlCenterScreen(), name="controls")
         self.install_screen(NetworkModesScreen(), name="netmodes")
+        self.install_screen(NetworkScreen(), name="network")
         self.install_screen(SettingsScreen(), name="input")  # ESP32 input editor
 
         # Watch the config file for live changes (auto-cancelled on app exit).
@@ -250,6 +252,21 @@ class CyberDeckApp(App):
         if cfg is not None and not cfg.menu.items:
             cfg.menu.items = default_main_menu()
         return MenuScreen(config=cfg)
+
+    # Screens the status-bar segments link to (see StatusBar / [@click=app.open]).
+    _STATUS_TARGETS = {"battery", "network", "jobs", "clock"}
+
+    def action_open(self, screen: str) -> None:
+        """Open a status-bar detail screen, unless we're already on it."""
+        if screen not in self._STATUS_TARGETS:
+            return
+        current = getattr(self.screen, "name", None)
+        if current == screen:
+            return
+        try:
+            self.push_screen(screen)
+        except Exception:
+            logger.debug("status-bar open(%s) failed", screen, exc_info=True)
 
     def action_quit(self) -> None:
         """Graceful exit handler."""

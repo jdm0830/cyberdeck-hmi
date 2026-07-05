@@ -38,7 +38,9 @@ Button {{
     background: {theme.surface};
     color: {theme.text};
     border: {theme.border_style} {theme.border};
-    padding: {" ".join(map(str, theme.button.padding))};
+    /* Compact on the panel (3-row buttons), airier on a roomy display. Special
+       buttons (#btn-back, steppers, PIN keys) opt out with their own rules. */
+    padding: $deck-btn-pad;
 }}
 
 Button:hover {{
@@ -90,7 +92,7 @@ MenuButton {{
     height: auto;
     min-height: {theme.button.min_height};
     content-align: center middle;
-    padding: $deck-tile-pad;
+    padding: $deck-btn-pad;
 }}
 
 MenuButton:focus {{
@@ -188,6 +190,32 @@ PinPad #pin-grid Button:hover {{
     text-style: bold;
 }}
 #btn-get-section:focus, #btn-get-section:hover {{
+    color: {theme.background};
+    background: {theme.accent_cool};
+}}
+
+/* Bottom action bar. A footer row marked `deck-footer` becomes a slim strip in
+   the bottom-right whose buttons take the borderless Back-button look — actions
+   sit in the corner as compact accent words, not a slab of full-size buttons.
+   #btn-back keeps its own muted style (id beats this class rule). */
+.deck-footer {{
+    align: right middle;
+    height: auto;
+    width: 100%;
+}}
+.deck-footer Button {{
+    width: auto;
+    min-width: 0;
+    height: 1;
+    min-height: 1;
+    border: none;
+    padding: $deck-pad-x;
+    margin: 0 $deck-gap;
+    background: {theme.surface};
+    color: {theme.accent_cool};
+    text-style: bold;
+}}
+.deck-footer Button:focus, .deck-footer Button:hover {{
     color: {theme.background};
     background: {theme.accent_cool};
 }}

@@ -66,7 +66,7 @@ class BatteryScreen(DeckScreen):
         yield Static("🔋  Battery", id="bat-header")
         with VerticalScroll(id="bat-scroll"):
             yield Static("Reading battery…", id="bat-body", markup=True)
-        with Horizontal(id="bat-footer"):
+        with Horizontal(id="bat-footer", classes="deck-footer"):
             yield Button("Refresh", id="btn-refresh", variant="primary")
             yield Button("Back", id="btn-back")
 

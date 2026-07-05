@@ -76,7 +76,7 @@ class WelcomeScreen(DeckScreen):
         yield Static("👋  Get Started", id="welcome-header")
         with VerticalScroll(id="welcome-scroll"):
             yield Static(_HELP, id="welcome-body", markup=True)
-        with Horizontal(id="welcome-footer"):
+        with Horizontal(id="welcome-footer", classes="deck-footer"):
             yield Button("Back", id="btn-back")
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
