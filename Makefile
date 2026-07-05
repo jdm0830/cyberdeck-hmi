@@ -1,4 +1,4 @@
-.PHONY: help build dev test lint format clean docker-build docker-test docker-run
+.PHONY: help build dev test lint format clean docker-build docker-test docker-run emulator emulator-login
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | sort | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-20s\033[0m %s\n", $$1, $$2}'
@@ -17,6 +17,12 @@ screenshots: ## Render device-size SVG screenshots in Docker (docs/screenshots)
 
 native-screenshots: ## Same, natively (.venv)
 	.venv/bin/python scripts/screenshot.py 60 20
+
+emulator: ## Serve the live TUI in a browser, framed as the 2.8in SPI TFT (native)
+	.venv/bin/python deck_emulator/run.py
+
+emulator-login: ## Same, but boot to the PIN pad
+	.venv/bin/python deck_emulator/run.py --login
 
 test: ## Run pytest inside Docker
 	docker compose run --rm dev pytest tests/ -v

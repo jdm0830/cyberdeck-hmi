@@ -35,6 +35,7 @@ dev = [
     "pytest>=8.0",
     "pytest-asyncio>=0.23",
     "ruff>=0.4",
+    "textual-serve>=1.1",  # deck_emulator: serve the TUI in a browser (2.8" panel)
 ]
 
 [project.scripts]

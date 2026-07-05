@@ -37,10 +37,10 @@ class ThemeScreen(DeckScreen):
         content-align: left middle;
         color: $text;
         background: $surface;
-        padding: 0 1;
+        padding: $deck-pad-x;
         border-bottom: solid $border;
     }
-    ThemeScreen #thm-scroll { width: 100%; height: 1fr; padding: 0 1; }
+    ThemeScreen #thm-scroll { width: 100%; height: 1fr; padding: $deck-pad-x; }
     ThemeScreen .info { height: auto; color: $text-muted; padding: 1 0; }
     ThemeScreen .preview {
         height: auto;
@@ -53,7 +53,7 @@ class ThemeScreen(DeckScreen):
         align: center middle;
         border-top: solid $border;
     }
-    ThemeScreen #thm-footer Button { min-height: 3; margin: 0 1; }
+    ThemeScreen #thm-footer Button { min-height: $deck-touch; margin: 0 $deck-gap; }
     """
 
     def __init__(self, store: ThemeStore | None = None, **kwargs) -> None:

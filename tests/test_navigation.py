@@ -110,3 +110,101 @@ async def test_confirm_cancel_returns_false():
         await pilot.click("#btn-cancel")
         await pilot.pause()
         assert results == [False]
+
+
+@pytest.mark.asyncio
+async def test_missing_tool_offers_install():
+    """Tapping a not-installed Explore tool offers to install it, not launch it."""
+    cfg = Config.model_validate(
+        {
+            "meta": {"name": "T"},
+            "menu": {
+                "columns": 2,
+                "items": [
+                    {
+                        "id": "ghost",
+                        "label": "Ghost",
+                        "type": "command",
+                        "exec": "not_a_real_cmd_zzz_987",
+                    },
+                ],
+            },
+        }
+    )
+    screen = MenuScreen(config=cfg)
+    async with _ScreenHarness(screen).run_test(size=(60, 20)) as pilot:
+        await pilot.pause()
+        btn = screen.query_one("#menu-btn-ghost", Button)
+        assert btn.disabled is False  # tappable despite being uninstalled
+        assert "·get" in str(btn.label)
+        btn.press()
+        await pilot.pause()
+        # An install-offer ConfirmScreen is now on top.
+        assert isinstance(pilot.app.screen, ConfirmScreen)
+        assert "Install" in str(pilot.app.screen.query_one("#confirm-title").render())
+
+
+@pytest.mark.asyncio
+async def test_section_get_all_button_visibility_and_offer():
+    """'Get all (N)' appears only on a level with missing tools and offers install."""
+    cfg = Config.model_validate(
+        {
+            "meta": {"name": "T"},
+            "menu": {
+                "columns": 2,
+                "items": [
+                    {
+                        "id": "cat",
+                        "label": "Cat",
+                        "type": "submenu",
+                        "items": [
+                            {"id": "g1", "label": "G1", "type": "command", "exec": "not_real_cmd_1"},
+                            {"id": "g2", "label": "G2", "type": "command", "exec": "not_real_cmd_2"},
+                        ],
+                    },
+                ],
+            },
+        }
+    )
+    screen = MenuScreen(config=cfg)
+    async with _ScreenHarness(screen).run_test(size=(60, 20)) as pilot:
+        await pilot.pause()
+        sect = screen.query_one("#btn-get-section", Button)
+        assert sect.display is False  # root: only a submenu, no tools
+        screen.query_one("#menu-btn-cat", Button).press()
+        await pilot.pause()
+        assert sect.display is True
+        assert "Get all (2)" in str(sect.label)
+        sect.press()
+        await pilot.pause()
+        assert isinstance(pilot.app.screen, ConfirmScreen)
+
+
+@pytest.mark.asyncio
+async def test_install_all_action_offers_confirm(monkeypatch):
+    """The Settings 'Install All Tools' action gathers the toolkit and confirms."""
+    from src.services import tool_catalog
+
+    monkeypatch.setattr(tool_catalog, "resolve_exec_path", lambda _exe: None)
+    cfg = Config.model_validate(
+        {
+            "meta": {"name": "T"},
+            "menu": {
+                "columns": 2,
+                "items": [
+                    {
+                        "id": "ia",
+                        "label": "Install All Tools",
+                        "type": "internal",
+                        "action": "install_all",
+                    },
+                ],
+            },
+        }
+    )
+    screen = MenuScreen(config=cfg)
+    async with _ScreenHarness(screen).run_test(size=(60, 20)) as pilot:
+        await pilot.pause()
+        screen.query_one("#menu-btn-ia", Button).press()
+        await pilot.pause()
+        assert isinstance(pilot.app.screen, ConfirmScreen)

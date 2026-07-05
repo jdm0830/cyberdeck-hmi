@@ -56,7 +56,7 @@ menu:
   # 'items' is intentionally OMITTED, so CyberDeckOS shows the full built-in
   # Flipper-style menu:
   #   Get Started · Explore (20 tool categories) · Controls · Net Modes ·
-  #   Notes · Settings (System Info · Battery · Display · Clock · Theme · VPN ·
+  #   Settings (System Info · Battery · Display · Clock · Theme · VPN ·
   #   Jobs · Screensaver · Input Device) · Power
   #
   # To build your OWN menu instead, add an 'items:' list here. Item types:
@@ -64,7 +64,7 @@ menu:
   #   command  — runs 'exec' (add 'terminal: true' for TUI tools, 'confirm: true')
   #   internal — 'action: "screen:NAME"' opens a built-in screen
   #              (welcome | sysinfo | battery | display | clock | theme | vpn |
-  #               jobs | screensaver | input | controls | netmodes | notes | install)
+  #               jobs | screensaver | input | controls | netmodes | install)
   #
   # Example custom item:
   #   items:

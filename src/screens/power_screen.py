@@ -38,10 +38,10 @@ class BatteryScreen(DeckScreen):
         content-align: left middle;
         color: $text;
         background: $surface;
-        padding: 0 1;
+        padding: $deck-pad-x;
         border-bottom: solid $border;
     }
-    BatteryScreen #bat-scroll { width: 100%; height: 1fr; padding: 0 1; }
+    BatteryScreen #bat-scroll { width: 100%; height: 1fr; padding: $deck-pad-x; }
     BatteryScreen #bat-body { height: auto; }
     BatteryScreen .info { height: auto; color: $text-muted; padding: 1 0; }
     BatteryScreen #bat-footer {
@@ -49,7 +49,7 @@ class BatteryScreen(DeckScreen):
         align: center middle;
         border-top: solid $border;
     }
-    BatteryScreen #bat-footer Button { min-height: 3; margin: 0 1; }
+    BatteryScreen #bat-footer Button { min-height: $deck-touch; margin: 0 $deck-gap; }
     """
 
     def __init__(self, root=None, **kwargs) -> None:

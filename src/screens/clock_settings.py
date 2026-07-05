@@ -31,22 +31,22 @@ class ClockSettingsScreen(DeckScreen):
         content-align: left middle;
         color: $text;
         background: $surface;
-        padding: 0 1;
+        padding: $deck-pad-x;
         border-bottom: solid $border;
     }
     ClockSettingsScreen #clk-preview {
-        height: 3;
+        height: $deck-touch;
         content-align: center middle;
         color: $accent;
         text-style: bold;
     }
-    ClockSettingsScreen #clk-scroll { width: 100%; height: 1fr; padding: 0 1; }
+    ClockSettingsScreen #clk-scroll { width: 100%; height: 1fr; padding: $deck-pad-x; }
     ClockSettingsScreen #clk-footer {
         height: auto;
         align: center middle;
         border-top: solid $border;
     }
-    ClockSettingsScreen #clk-footer Button { min-height: 3; margin: 0 1; }
+    ClockSettingsScreen #clk-footer Button { min-height: $deck-touch; margin: 0 $deck-gap; }
     """
 
     def __init__(self, store: PrefsStore | None = None, **kwargs) -> None:

@@ -1,0 +1,387 @@
+<!DOCTYPE html>
+<html>
+  <!--
+    CyberDeckOS device-emulator template for textual-serve.
+
+    This is the stock textual-serve `app_index.html` with the terminal reframed
+    inside a horizontal 2.8" SPI TFT (ILI9341, 320x240, touch + microSD). All the
+    machinery textual-serve depends on is preserved verbatim — the intro/closed
+    dialogs, the ping/refresh JS, and the `#terminal` element carrying
+    `data-session-websocket-url` / `data-font-size`. Only the framing + the box
+    that constrains the xterm grid to ~53x20 (what fbterm draws on the real panel)
+    are new.
+
+    The grid is a product of the glass box size and the font size below. See
+    :root --tft-fs / .tft-glass. Change them together and re-tune with
+    `deck_emulator/run.py --measure`.
+  -->
+  <head>
+    <link rel="stylesheet" href="{{ config.static.url }}css/xterm.css" />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css?family=Roboto%20Mono"
+    />
+    <script src="{{ config.static.url }}js/textual.js"></script>
+
+    <!--
+      Grid probe: capture the cols/rows xterm negotiates over the websocket so
+      `run.py --measure` can read window.__deckGrid in headless Chrome. Harmless
+      in normal use. Must be installed before textual.js opens its socket, which
+      it does on DOMContentLoaded, so head placement is fine.
+    -->
+    <script>
+      (function () {
+        const origSend = WebSocket.prototype.send;
+        WebSocket.prototype.send = function (data) {
+          try {
+            if (typeof data === "string" && data.indexOf("resize") !== -1) {
+              const m = JSON.parse(data);
+              if (m && m[0] === "resize") {
+                // textual.js sends ["resize", {width: cols, height: rows}]
+                const cols = m[1].width,
+                  rows = m[1].height;
+                window.__deckGrid = { cols: cols, rows: rows };
+                // surface it for headless tuning (run.py --measure reads the title)
+                document.title = "grid " + cols + "x" + rows;
+              }
+            }
+          } catch (e) {}
+          return origSend.apply(this, arguments);
+        };
+      })();
+    </script>
+
+    <style>
+      :root {
+        /* Tune these two together to move the negotiated grid. At 20px the
+           4:3 glass lands on ~53x20 — the fbterm grid on a 320x240 panel. */
+        --tft-fs: 20px;
+        --tft-cell-w: calc(var(--tft-fs) * 0.6);   /* Roboto Mono advance */
+        --tft-cell-h: calc(var(--tft-fs) * 1.34);  /* Roboto Mono line box (measured) */
+        --tft-cols: 53;
+        --tft-rows: 20;
+        --glass-w: calc(var(--tft-cell-w) * var(--tft-cols));
+        --glass-h: calc(var(--tft-cell-h) * var(--tft-rows));
+        --pcb: #10202a;
+        --pcb-edge: #0a151c;
+        --solder: #16323f;
+        --gold: #d8b25a;
+        --screen-bezel: #04080b;
+        --accent: #35e0c0;
+      }
+
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        height: 100%;
+      }
+      body {
+        background:
+          radial-gradient(1200px 800px at 50% -10%, #1a2b34 0%, #0a1116 55%, #060a0d 100%);
+        color: #cfe8e2;
+        font-family: "Roboto Mono", Monaco, "Courier New", monospace;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        min-height: 100vh;
+        box-sizing: border-box;
+        padding: 20px;
+        overflow: auto;
+      }
+
+      /* ---- the SPI TFT module ------------------------------------------- */
+      .device {
+        position: relative;
+        padding: 40px 30px 30px;
+        border-radius: 14px;
+        background: linear-gradient(160deg, var(--pcb) 0%, var(--pcb-edge) 100%);
+        box-shadow:
+          0 0 0 2px #05243a inset,
+          0 30px 70px -20px rgba(0, 0, 0, 0.85),
+          0 0 60px -20px var(--accent);
+      }
+      /* gold pin header along the top edge — sells the "SPI module" look */
+      .pins {
+        position: absolute;
+        top: 22px;
+        left: 30px;
+        right: 30px;
+        height: 10px;
+        display: flex;
+        gap: 5px;
+        opacity: 0.85;
+      }
+      .pins i {
+        flex: 1;
+        border-radius: 2px;
+        background: linear-gradient(180deg, #f4d98a, var(--gold));
+        box-shadow: 0 1px 1px rgba(0, 0, 0, 0.5);
+      }
+
+      .device-label {
+        position: absolute;
+        top: 6px;
+        left: 30px;
+        right: 30px;
+        text-align: center;
+        font-size: 10px;
+        letter-spacing: 0.14em;
+        color: #6f8f97;
+        text-transform: uppercase;
+      }
+
+      /* the glass: black bezel + inset live terminal, 4:3 like 320x240 */
+      .tft {
+        position: relative;
+        padding: 12px;
+        border-radius: 8px;
+        background: var(--screen-bezel);
+        box-shadow:
+          0 0 0 1px #0f2733,
+          0 8px 24px -8px rgba(0, 0, 0, 0.9) inset;
+      }
+      .tft-glass {
+        position: relative;
+        width: var(--glass-w);
+        height: var(--glass-h);
+        overflow: hidden;
+        border-radius: 3px;
+        background: #000;
+        /* faint scanline + vignette to read as a small LCD */
+        box-shadow: 0 0 40px -6px rgba(53, 224, 192, 0.12) inset;
+      }
+      .tft-glass::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+        background: repeating-linear-gradient(
+          0deg,
+          rgba(0, 0, 0, 0) 0px,
+          rgba(0, 0, 0, 0) 2px,
+          rgba(0, 0, 0, 0.06) 3px
+        );
+        z-index: 5;
+      }
+
+      /* Constrain the terminal to the glass. The textual.js bundle injects
+         `.textual-terminal{width:100vw;height:100vh}` at runtime; the #terminal
+         id selector outranks that class rule, and !important guarantees it. */
+      #terminal.textual-terminal {
+        position: absolute !important;
+        inset: 0 !important;
+        width: 100% !important;
+        height: 100% !important;
+      }
+
+      /* microSD slot on the right edge with a card peeking out */
+      .sd {
+        position: absolute;
+        right: -9px;
+        top: 50%;
+        transform: translateY(-50%);
+        width: 30px;
+        height: 74px;
+        border-radius: 3px;
+        background: linear-gradient(90deg, #0a151c, #05243a);
+        box-shadow: 0 0 0 1px #0a151c;
+      }
+      .sd::before {
+        content: "";
+        position: absolute;
+        right: 4px;
+        top: 12px;
+        bottom: 12px;
+        width: 16px;
+        border-radius: 2px 0 0 2px;
+        background: linear-gradient(180deg, #2a3742, #1c2831);
+        box-shadow: -6px 0 8px -4px rgba(0, 0, 0, 0.6);
+        /* the clipped corner of a microSD */
+        clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%, 0 22%, 22% 0);
+      }
+      .sd-label {
+        position: absolute;
+        right: -6px;
+        top: calc(50% + 46px);
+        font-size: 8px;
+        letter-spacing: 0.1em;
+        color: #5a7a82;
+      }
+
+      .touch-hint {
+        margin-top: 12px;
+        text-align: center;
+        font-size: 11px;
+        letter-spacing: 0.08em;
+        color: #5a7a82;
+      }
+      .touch-hint b {
+        color: var(--accent);
+        font-weight: 500;
+      }
+
+      /* touch ripple on click, drawn over the glass */
+      .ripple {
+        position: absolute;
+        width: 10px;
+        height: 10px;
+        margin: -5px 0 0 -5px;
+        border-radius: 50%;
+        background: rgba(53, 224, 192, 0.45);
+        pointer-events: none;
+        z-index: 6;
+        animation: ripple 0.5s ease-out forwards;
+      }
+      @keyframes ripple {
+        to {
+          transform: scale(6);
+          opacity: 0;
+        }
+      }
+
+      /* ---- textual-serve dialogs (kept, restyled to the device palette) --- */
+      .dialog-container {
+        position: absolute;
+        inset: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        z-index: 10;
+      }
+      .shade {
+        position: absolute;
+        inset: 0;
+        background: #000;
+      }
+      .intro {
+        z-index: 20;
+        font-size: 12px;
+        font-family: "Roboto Mono", menlo, monospace;
+        text-align: center;
+        color: var(--accent);
+        letter-spacing: 0.12em;
+      }
+      body.-first-byte .intro-dialog,
+      body.-first-byte .intro-dialog .shade {
+        opacity: 0;
+        transition: opacity 0.3s ease-out;
+        display: none;
+      }
+      body .textual-terminal {
+        opacity: 0;
+        transition: opacity 0.3s ease-out;
+      }
+      body.-first-byte .textual-terminal {
+        opacity: 1;
+      }
+      body Button {
+        padding: 8px 18px;
+        margin: 10px auto 0;
+        background-color: #063b4a;
+        color: var(--accent);
+        border: 1px solid #0d5a6e;
+        border-radius: 4px;
+        font-family: "Roboto Mono", menlo, monospace;
+        display: block;
+        cursor: pointer;
+      }
+      Button:hover {
+        background: #0d5a6e;
+      }
+      .closed-dialog {
+        opacity: 0;
+        display: none;
+      }
+      body.-closed .closed-dialog {
+        opacity: 1;
+        display: flex;
+      }
+      #start {
+        display: none;
+      }
+      #start.-delay {
+        display: flex;
+      }
+    </style>
+
+    <script>
+      function getStartUrl() {
+        const url = new URL(window.location.href);
+        const params = new URLSearchParams(url.search);
+        params.delete("delay");
+        return url.pathname + "?" + params.toString();
+      }
+      async function refresh() {
+        const ping_url = document.body.dataset.pingurl;
+        if (ping_url) {
+          await fetch(ping_url, { method: "GET", mode: "no-cors" });
+        }
+        window.location.href = getStartUrl();
+      }
+      // touch-ripple: draw a fingertip glow wherever the glass is pressed
+      window.addEventListener("DOMContentLoaded", function () {
+        const glass = document.querySelector(".tft-glass");
+        if (!glass) return;
+        glass.addEventListener("pointerdown", function (ev) {
+          const r = glass.getBoundingClientRect();
+          const dot = document.createElement("span");
+          dot.className = "ripple";
+          dot.style.left = ev.clientX - r.left + "px";
+          dot.style.top = ev.clientY - r.top + "px";
+          glass.appendChild(dot);
+          setTimeout(function () {
+            dot.remove();
+          }, 500);
+        });
+      });
+    </script>
+  </head>
+
+  <body data-pingurl="{{ ping_url }}">
+    <div class="device">
+      <div class="pins">
+        <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i
+        ><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+      </div>
+      <div class="device-label">2.8&quot; TFT · ILI9341 · 320×240 · SPI</div>
+
+      <div class="tft">
+        <div class="tft-glass">
+          <!-- textual-serve intro / "powering on" splash -->
+          <div class="dialog-container intro-dialog">
+            <div class="shade"></div>
+            <div class="intro">
+              <div>{{ application.name or 'CyberDeckOS' }}</div>
+              <div style="margin-top: 6px; opacity: 0.6">powering on…</div>
+              <button type="button" onclick="refresh()" id="start">Start</button>
+            </div>
+          </div>
+
+          <div class="dialog-container closed-dialog">
+            <div class="shade"></div>
+            <div class="intro">
+              <div class="message">session ended</div>
+              <button type="button" onclick="refresh()">restart</button>
+            </div>
+          </div>
+
+          <div
+            id="terminal"
+            class="textual-terminal"
+            data-session-websocket-url="{{ app_websocket_url }}"
+            data-font-size="20"
+          ></div>
+        </div>
+
+        <div class="sd"></div>
+        <div class="sd-label">microSD</div>
+      </div>
+
+      <div class="touch-hint">
+        <b>tap</b> = click&nbsp;&nbsp;·&nbsp;&nbsp;<b>drag</b> =
+        scroll&nbsp;&nbsp;·&nbsp;&nbsp;resistive touch
+      </div>
+    </div>
+  </body>
+</html>

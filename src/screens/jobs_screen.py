@@ -50,26 +50,26 @@ class JobsScreen(DeckScreen):
         content-align: left middle;
         color: $text;
         background: $surface;
-        padding: 0 1;
+        padding: $deck-pad-x;
         border-bottom: solid $border;
     }
-    JobsScreen #jobs-scroll { width: 100%; height: 1fr; padding: 0 1; }
+    JobsScreen #jobs-scroll { width: 100%; height: 1fr; padding: $deck-pad-x; }
     JobsScreen #jobs-empty { height: auto; color: $text-muted; padding: 1 0; }
     JobsScreen .job-row { height: auto; width: 100%; }
     JobsScreen .job-label {
         width: 1fr;
-        height: 3;
+        height: $deck-touch;
         content-align: left middle;
         color: $text;
-        padding: 0 1;
+        padding: $deck-pad-x;
     }
-    JobsScreen .job-row Button { min-width: 8; min-height: 3; margin: 0 1; }
+    JobsScreen .job-row Button { min-width: $deck-btn-min; min-height: $deck-touch; margin: 0 $deck-gap; }
     JobsScreen #jobs-footer {
         height: auto;
         align: center middle;
         border-top: solid $border;
     }
-    JobsScreen #jobs-footer Button { min-height: 3; margin: 0 1; }
+    JobsScreen #jobs-footer Button { min-height: $deck-touch; margin: 0 $deck-gap; }
     """
 
     def __init__(self, registry: JobRegistry | None = None, **kwargs) -> None:

@@ -39,16 +39,16 @@ class ConfirmScreen(ModalScreen[bool]):
         content-align: center middle;
         color: $text-muted;
         height: auto;
-        margin: 1 0;
+        margin: $deck-gap 0;
     }
     ConfirmScreen #confirm-buttons {
         height: auto;
         content-align: center middle;
     }
     ConfirmScreen Button {
-        min-height: 3;
+        min-height: $deck-touch;
         width: 40%;
-        margin: 0 1;
+        margin: 0 $deck-gap;
     }
     """
 

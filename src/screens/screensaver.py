@@ -27,8 +27,11 @@ from textual.widget import Widget
 
 from ._base import DeckScreen
 
-# Glyph palette for the rain. Katakana-ish + symbols for that terminal feel.
-_GLYPHS = "01<>[]{}/\\|=+*#%$@!?ABCDEF0123456789アカサタナハマヤラワ"
+# Glyph palette for the rain. HALF-WIDTH katakana (U+FF6x–FF9x) + symbols: every
+# glyph must be a single terminal cell. Full-width katakana (ア, カ, …) are two
+# cells wide, so a row of `cols` of them overruns the panel width and wraps —
+# the artefacts that were bleeding out of the bottom-right corner.
+_GLYPHS = "01<>[]{}/\\|=+*#%$@!?ABCDEF0123456789ｱｶｻﾀﾅﾊﾏﾔﾗﾜｲｷｼﾁﾆﾋﾐﾘﾝｦｸｹｺﾂﾃﾄ"
 
 # Where the optional skull art lives (assets/defcon_skull.txt at the repo root).
 _ASSET_DIR = Path(__file__).resolve().parents[2] / "assets"

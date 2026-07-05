@@ -47,15 +47,20 @@ class MenuGrid(Widget):
 
     @staticmethod
     def _make_button(item: MenuItem) -> MenuButton:
-        """Build a MenuButton, greying/disabling missing command tools."""
+        """Build a MenuButton.
+
+        A command tool that isn't installed stays **tappable** and gets a
+        dimmed ``·get`` badge — selecting it offers to install just that tool
+        (see :meth:`MenuScreen._offer_install`), rather than being greyed out.
+        """
         icon = item.icon + " " if item.icon else ""
         available = item.type != "command" or is_command_available(item.exec or "")
-        label = f"{icon}{item.label}" if available else f"{icon}{item.label}  ·n/a"
-        btn = MenuButton(label, id=f"menu-btn-{item.id}", disabled=not available)
+        label = f"{icon}{item.label}" if available else f"{icon}{item.label}  ·get"
+        btn = MenuButton(label, id=f"menu-btn-{item.id}")
         if item.type == "submenu":
             btn.add_class("submenu")
         if not available:
-            btn.add_class("unavailable")
+            btn.add_class("unavailable")  # dimmed to read as "not installed yet"
         return btn
 
     def __init__(

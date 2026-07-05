@@ -4,13 +4,14 @@
 
 from __future__ import annotations
 
+import contextlib
 import logging
 
 from textual.app import ComposeResult
 from textual.containers import Horizontal, VerticalScroll
 from textual.css.query import NoMatches
 from textual.reactive import reactive
-from textual.widgets import Button, Static
+from textual.widgets import Button
 
 from ..models import Config, MenuItem
 from ..services.process_runner import ProcessRunner
@@ -52,7 +53,6 @@ def default_main_menu() -> list[MenuItem]:
         MenuItem(
             id="netmodes", label="Net Modes", icon="📡", type="internal", action="screen:netmodes"
         ),
-        MenuItem(id="notes", label="Notes", icon="📝", type="internal", action="screen:notes"),
         _sub(
             "settings",
             "Settings",
@@ -121,6 +121,13 @@ def default_main_menu() -> list[MenuItem]:
                     type="internal",
                     action="screen:input",
                 ),
+                MenuItem(
+                    id="install-all",
+                    label="Install All Tools",
+                    icon="⤓",
+                    type="internal",
+                    action="install_all",
+                ),
             ],
         ),
         _sub(
@@ -165,33 +172,31 @@ class MenuScreen(DeckScreen):
     MenuScreen {
         layout: vertical;
     }
-    MenuScreen #menu-header {
-        height: auto;
-        content-align: left middle;
-        color: $text;
-        background: $surface;
-        padding: 0 1;
-        border-bottom: solid $border;
-    }
     MenuScreen #breadcrumb-bar {
         height: auto;
         content-align: left middle;
-        padding: 0 1;
+        padding: $deck-pad-x;
         color: $text-muted;
     }
     MenuScreen #menu-list {
         width: 100%;
         height: 1fr;
     }
+    /* Centre the short-tile grid in the leftover space on the panel — a tidy
+       two-column block, not top-piled. A level with more tiles than fit just
+       overflows and scrolls. */
+    MenuScreen.-compact #menu-list {
+        align: center middle;
+    }
     /* Thin bottom strip with a small Back tucked bottom-right (Back is also the
        B button / a left-swipe, so it barely needs the room). */
     MenuScreen #back-bar {
         height: 1;
         align: right middle;
-        padding: 0 1;
+        padding: $deck-pad-x;
     }
     MenuScreen #menu-grid Button {
-        min-height: 3;
+        min-height: $deck-touch;
     }
     """
 
@@ -213,16 +218,18 @@ class MenuScreen(DeckScreen):
         self.current_items = self._root_items
 
     def compose_content(self) -> ComposeResult:
-        yield Static(
-            f"$ {self.cfg.meta.get('name', 'CyberDeckOS') if self.cfg else 'CyberDeckOS'}",
-            id="menu-header",
-        )
+        # No title row: the app name is redundant on the panel and costs a line.
+        # The breadcrumb is hidden at the root (see _update_breadcrumb) and only
+        # appears once you're in a submenu, where the trail actually matters.
         yield Breadcrumb(items=["Home"], id="breadcrumb-bar")
         # Scrolls only on roomy displays; in compact (SPI) mode the theme hides
         # the overflow so the level must fit the screen (submenus stay short).
         with VerticalScroll(id="menu-list"):
             yield MenuGrid(items=self.current_items, columns=self._base_columns, id="menu-grid")
         yield Horizontal(
+            # "Get all (N)" — install this category's missing tools. Hidden unless
+            # the current level has missing command tools (see _update_section_button).
+            Button("Get all", id="btn-get-section"),
             Button("< Back", id="btn-back", disabled=True),
             id="back-bar",
         )
@@ -231,6 +238,32 @@ class MenuScreen(DeckScreen):
         """Sync breadcrumb and back button state."""
         self._update_breadcrumb()
         self._update_back_button()
+        self._update_section_button()
+
+    def watch_current_items(self) -> None:
+        """When the level changes, re-evaluate the 'Get all' section button."""
+        if not self.is_mounted:
+            return
+        self._update_section_button()
+
+    def _section_missing(self) -> list[MenuItem]:
+        """The current level's command tools that aren't installed."""
+        from ..utils.paths import is_command_available
+
+        return [
+            it
+            for it in self.current_items
+            if it.type == "command" and it.exec and not is_command_available(it.exec)
+        ]
+
+    def _update_section_button(self) -> None:
+        """Show 'Get all (N)' in the corner only when this level has missing tools."""
+        with contextlib.suppress(NoMatches):
+            btn = self.query_one("#btn-get-section", Button)
+            missing = self._section_missing()
+            btn.display = bool(missing)
+            if missing:
+                btn.label = f"Get all ({len(missing)})"
 
     def _on_density_change(self, compact: bool) -> None:
         """Flex the grid wider on roomy displays; keep the configured count when compact."""
@@ -256,12 +289,17 @@ class MenuScreen(DeckScreen):
         self._update_back_button()
 
     def _update_breadcrumb(self) -> None:
-        """Synchronise the breadcrumb widget with the current path."""
+        """Synchronise the breadcrumb widget with the current path.
+
+        Hidden at the root (it would only read "Home"), shown once you descend so
+        the trail — Home > Tools > … — earns its line.
+        """
         crumb_labels = ["Home"]
         for item in self.path:
             crumb_labels.append(item.label)
         breadcrumb = self.query_one("#breadcrumb-bar", Breadcrumb)
         breadcrumb.items = crumb_labels
+        breadcrumb.display = len(self.path) > 0
 
     def _update_back_button(self) -> None:
         """Enable/disable the Back button based on depth."""
@@ -273,6 +311,9 @@ class MenuScreen(DeckScreen):
         button_id = event.button.id
         if button_id == "btn-back":
             self._navigate_back()
+            return
+        if button_id == "btn-get-section":
+            self._install_section()
             return
 
         if not button_id or not button_id.startswith("menu-btn-"):
@@ -324,7 +365,15 @@ class MenuScreen(DeckScreen):
         self._navigate_back()
 
     def _launch_command(self, item: MenuItem) -> None:
-        """Launch a command with optional confirmation."""
+        """Launch a command — installing the tool on demand if it's missing."""
+        from ..utils.paths import is_command_available
+
+        # Explore tools ship as data; the binary may not be on this device yet.
+        # Rather than a bulk installer, offer to fetch just this one, then run it.
+        if item.exec and not is_command_available(item.exec):
+            self._offer_install(item)
+            return
+
         if item.confirm:
             self.app.push_screen(
                 ConfirmScreen(
@@ -335,6 +384,101 @@ class MenuScreen(DeckScreen):
             )
         else:
             self._do_launch(item)
+
+    def _offer_install(self, item: MenuItem) -> None:
+        """Confirm, then install just this tool (apt/pipx/go) and run it."""
+        from ..services.tool_catalog import install_for
+        from ..utils.paths import extract_executable
+
+        binary = extract_executable(item.exec or "") or item.label
+        install = install_for(binary)
+        self.app.push_screen(
+            ConfirmScreen(
+                title=f"Install {binary}?",
+                message=(
+                    f"{binary} isn't installed yet.\n\n"
+                    f"Fetch it now via {install.kind} ({install.spec}) and run it?"
+                ),
+            ),
+            callback=lambda ok: self._install_tool(ok, item, install),
+        )
+
+    def _install_tool(self, ok: bool, item: MenuItem, install) -> None:
+        """Run the single-tool install in a terminal, then re-check + launch."""
+        if not ok:
+            return
+        from ..services.tool_catalog import build_install_script
+
+        self.app.push_screen(
+            TerminalScreen(command=build_install_script([install])),
+            callback=lambda _result=None: self._after_install(item),
+        )
+
+    def _after_install(self, item: MenuItem) -> None:
+        """Refresh availability badges; launch the tool if it's now present."""
+        from ..utils.paths import is_command_available
+
+        self._refresh_badges()
+        if is_command_available(item.exec or ""):
+            self._show_toast(f"Installed {item.label}")
+            self._do_launch(item)
+        else:
+            self._show_toast(
+                f"{item.label} still missing — check the install log", severity="warning"
+            )
+
+    # -- bulk installs: this section (Get all) + everything (Settings) --------- #
+
+    def _install_section(self) -> None:
+        """Install every missing tool in the current category (the 'Get all' button)."""
+        from ..services.tool_catalog import install_for
+        from ..utils.paths import extract_executable
+
+        installs = []
+        for it in self._section_missing():
+            exe = extract_executable(it.exec or "")
+            if exe:
+                installs.append(install_for(exe))
+        self._confirm_and_install(installs, "Install this section?")
+
+    def _install_all_tools(self) -> None:
+        """Install every missing tool across the whole toolkit (slow — under Options)."""
+        from ..services.tool_catalog import catalog_from_items
+        from ..toolkit import build_explore
+
+        groups = catalog_from_items(build_explore())
+        installs = [e.install for _cat, entries in groups for e in entries if not e.installed]
+        self._confirm_and_install(installs, "Install ALL tools? (slow)")
+
+    def _confirm_and_install(self, installs: list, title: str) -> None:
+        """Shared: confirm a batch of installs, then run them in one terminal."""
+        if not installs:
+            self._show_toast("All tools already installed ✓")
+            return
+        self.app.push_screen(
+            ConfirmScreen(
+                title=title,
+                message=f"Fetch {len(installs)} tool(s) in a terminal? This can take a while.",
+            ),
+            callback=lambda ok: self._run_installs(ok, installs),
+        )
+
+    def _run_installs(self, ok: bool, installs: list) -> None:
+        if not ok:
+            return
+        from ..services.tool_catalog import build_install_script
+
+        self.app.push_screen(
+            TerminalScreen(command=build_install_script(installs)),
+            callback=lambda _result=None: self._refresh_badges(),
+        )
+
+    def _refresh_badges(self) -> None:
+        """Re-evaluate ·get badges + the section button after any install."""
+        with contextlib.suppress(NoMatches):
+            grid = self.query_one("#menu-grid", MenuGrid)
+            grid.items = list(self.current_items)
+        self._update_section_button()
 
     def _on_confirm_result(self, ok: bool, item: MenuItem) -> None:
         """Execute the command if the user confirmed."""
@@ -400,6 +544,8 @@ class MenuScreen(DeckScreen):
         if action.startswith("screen:"):
             # Generic: push a registered screen by name (welcome/sysinfo/display/input).
             self.app.push_screen(action.split(":", 1)[1])
+        elif action == "install_all":
+            self._install_all_tools()
         elif action == "reload_config":
             # Hot-reload is driven by the app's config watcher; trigger an
             # immediate re-apply if the app exposes it.

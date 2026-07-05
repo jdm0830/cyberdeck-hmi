@@ -15,22 +15,22 @@ from textual.app import ComposeResult
 from textual.screen import Screen
 from textual.widget import Widget
 
+from .. import layout
 from ..widgets.status_bar import StatusBar
 
 
 class DeckScreen(Screen):
     """A screen with the persistent top status bar.
 
-    Flexes between two layout densities by terminal size: at/below either
-    threshold the screen gets the ``-compact`` class (SPI-panel layout — no
-    scrolling, tight rows); a roomier display drops it and regains native
-    scrolling + wider grids. The thresholds bracket the ~60x20 SPI panel below
-    and leave anything larger (e.g. the Crowview Note) roomy.
+    Flexes between two layout densities by terminal size: at/below the
+    breakpoint the screen gets the ``-compact`` class (SPI-panel layout — tight
+    rows, narrower value columns); a roomier display drops it for wider grids.
+    Scrolling is native in both. The breakpoint and every on-screen metric come
+    from :mod:`src.layout`, the one reference the whole UI sizes from, so the
+    panel and a larger display (e.g. the Crowview Note) stay in sync.
     """
 
     show_status_bar: bool = True
-    COMPACT_MAX_WIDTH = 80
-    COMPACT_MAX_HEIGHT = 28
 
     def compose(self) -> ComposeResult:
         if self.show_status_bar:
@@ -43,10 +43,7 @@ class DeckScreen(Screen):
 
     def on_resize(self, event: events.Resize) -> None:
         """Pick the compact/roomy layout for the new size."""
-        compact = (
-            event.size.width <= self.COMPACT_MAX_WIDTH
-            or event.size.height <= self.COMPACT_MAX_HEIGHT
-        )
+        compact = layout.is_compact(event.size.width, event.size.height)
         self.set_class(compact, "-compact")
         self._on_density_change(compact)
 

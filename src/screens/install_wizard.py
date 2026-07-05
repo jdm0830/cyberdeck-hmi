@@ -45,10 +45,10 @@ class InstallWizardScreen(DeckScreen):
         content-align: left middle;
         color: $text;
         background: $surface;
-        padding: 0 1;
+        padding: $deck-pad-x;
         border-bottom: solid $border;
     }
-    InstallWizardScreen #iw-scroll { width: 100%; height: 1fr; padding: 0 1; }
+    InstallWizardScreen #iw-scroll { width: 100%; height: 1fr; padding: $deck-pad-x; }
     InstallWizardScreen .section { height: auto; color: $primary; text-style: bold; padding: 1 0 0 0; }
     InstallWizardScreen .installed { height: auto; color: $success; }
     InstallWizardScreen .note { height: auto; color: $text-muted; padding: 1 0; }
@@ -57,7 +57,7 @@ class InstallWizardScreen(DeckScreen):
         align: center middle;
         border-top: solid $border;
     }
-    InstallWizardScreen #iw-footer Button { min-height: 3; margin: 0 1; }
+    InstallWizardScreen #iw-footer Button { min-height: $deck-touch; margin: 0 $deck-gap; }
     """
 
     def __init__(self, items: list[MenuItem] | None = None, **kwargs) -> None:

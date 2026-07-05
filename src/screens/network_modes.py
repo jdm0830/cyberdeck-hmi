@@ -29,15 +29,15 @@ class NetworkModesScreen(DeckScreen):
     NetworkModesScreen { layout: vertical; }
     NetworkModesScreen #nm-header {
         height: auto; content-align: left middle; color: $text;
-        background: $surface; padding: 0 1; border-bottom: solid $border;
+        background: $surface; padding: $deck-pad-x; border-bottom: solid $border;
     }
-    NetworkModesScreen #nm-scroll { width: 100%; height: 1fr; padding: 0 1; }
+    NetworkModesScreen #nm-scroll { width: 100%; height: 1fr; padding: $deck-pad-x; }
     NetworkModesScreen .info { height: auto; color: $text-muted; padding: 1 0 0 0; }
     NetworkModesScreen .section { height: auto; color: $primary; text-style: bold; padding: 1 0 0 0; }
     NetworkModesScreen #nm-footer {
         height: auto; align: center middle; border-top: solid $border;
     }
-    NetworkModesScreen #nm-footer Button { min-height: 3; margin: 0 1; }
+    NetworkModesScreen #nm-footer Button { min-height: $deck-touch; margin: 0 $deck-gap; }
     """
 
     def __init__(self, **kwargs) -> None:

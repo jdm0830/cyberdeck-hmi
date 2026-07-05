@@ -35,8 +35,8 @@ class StatusBar(Widget):
         color: $text-muted;
     }
     StatusBar Horizontal { height: 1; width: 100%; }
-    StatusBar #sb-left  { width: 1fr; height: 1; content-align: left middle; padding: 0 1; }
-    StatusBar #sb-right { width: auto; height: 1; content-align: right middle; padding: 0 1; }
+    StatusBar #sb-left  { width: 1fr; height: 1; content-align: left middle; padding: $deck-pad-x; }
+    StatusBar #sb-right { width: auto; height: 1; content-align: right middle; padding: $deck-pad-x; }
     """
 
     def __init__(self, **kwargs) -> None:

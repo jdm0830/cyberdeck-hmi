@@ -36,17 +36,17 @@ class SystemInfoScreen(DeckScreen):
         content-align: left middle;
         color: $text;
         background: $surface;
-        padding: 0 1;
+        padding: $deck-pad-x;
         border-bottom: solid $border;
     }
-    SystemInfoScreen #sys-scroll { width: 100%; height: 1fr; padding: 0 1; }
+    SystemInfoScreen #sys-scroll { width: 100%; height: 1fr; padding: $deck-pad-x; }
     SystemInfoScreen #sys-body { height: auto; }
     SystemInfoScreen #sys-footer {
         height: auto;
         align: center middle;
         border-top: solid $border;
     }
-    SystemInfoScreen #sys-footer Button { min-height: 3; margin: 0 1; }
+    SystemInfoScreen #sys-footer Button { min-height: $deck-touch; margin: 0 $deck-gap; }
     """
 
     def __init__(self, **kwargs) -> None:
