@@ -497,6 +497,7 @@ class MenuScreen(DeckScreen):
                     working_directory=item.working_directory,
                     env=item.env,
                     detach=item.background,
+                    label=item.label,
                 ),
             )
         elif item.background:
@@ -504,8 +505,11 @@ class MenuScreen(DeckScreen):
             self.run_worker(self._launch_detached(item), exclusive=False)
             self._show_toast(f"Started: {item.label}")
         else:
-            # Capture-output mode.
-            self.run_worker(self._run_command_async(item), exclusive=False)
+            # Capture-output mode: show the results in a copyable, linkified
+            # screen (tap any IP/MAC/port/host in the output to copy it).
+            from .command_output import from_item
+
+            self.app.push_screen(from_item(item))
 
     async def _launch_detached(self, item: MenuItem) -> None:
         """Spawn a detached process and record it in the Jobs registry."""
@@ -517,26 +521,6 @@ class MenuScreen(DeckScreen):
             env=item.env,
         )
         registry.register(item.label, proc.pid)
-
-    async def _run_command_async(self, item: MenuItem) -> None:
-        """Run a command in background-pipe mode and show result."""
-        assert item.exec  # guarded by _do_launch
-        try:
-            result = await self._runner.run(
-                item.exec,
-                working_directory=item.working_directory,
-                env=item.env,
-            )
-        except (ValueError, FileNotFoundError, OSError) as exc:
-            self._show_toast(f"Error: {item.label}: {exc}", severity="error")
-            return
-        if result.returncode == 0:
-            self._show_toast(f"Completed: {item.label}")
-        else:
-            self._show_toast(
-                f"Failed ({result.returncode}): {item.label}",
-                severity="error",
-            )
 
     def _handle_internal(self, item: MenuItem) -> None:
         """Handle internal menu actions."""

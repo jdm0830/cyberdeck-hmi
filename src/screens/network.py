@@ -16,6 +16,7 @@ from textual.containers import Horizontal, VerticalScroll
 from textual.css.query import NoMatches
 from textual.widgets import Button, Static
 
+from ..copyable import span
 from ..services import netinfo
 from ._base import DeckScreen
 
@@ -57,10 +58,16 @@ class NetworkScreen(DeckScreen):
             self.query_one("#net-body", Static).update(self._render_body())
 
     def _render_body(self) -> str:
+        # Every address/host below is a copyable span — a single tap copies it
+        # (no OS clipboard under fbterm; see src/copyable.py + app.action_copy).
         internet = netinfo.primary_ip()
         lines = [
             "[b $accent]Internet[/]  "
-            + (f"[$success]online[/] · {internet}" if internet else "[$error]offline[/]"),
+            + (
+                f"[$success]online[/] · {span(internet, 'ipv4')}"
+                if internet
+                else "[$error]offline[/]"
+            ),
             "",
         ]
         ifaces = netinfo.list_interfaces()
@@ -69,12 +76,16 @@ class NetworkScreen(DeckScreen):
             return "\n".join(lines)
 
         for iface in ifaces:
-            state = iface.ip or ("[$success]up[/]" if iface.up else "[$text-muted]down[/]")
-            lines.append(f"{iface.icon}  [b]{iface.label}[/b]")
-            detail = f"   {iface.name}   {state}"
-            if iface.ssid:
-                detail += f"   ({iface.kind})"
-            lines.append(detail)
+            if iface.ip:
+                state = span(iface.ip, "ipv4")
+            else:
+                state = "[$success]up[/]" if iface.up else "[$text-muted]down[/]"
+            lines.append(f"{iface.icon}  [b]{span(iface.label)}[/b]")
+            lines.append(f"   {span(iface.name)}   {state}")
+            if iface.ipv6:
+                lines.append(f"   {span(iface.ipv6, 'ipv6')}")
+            if iface.mac:
+                lines.append(f"   [$text-muted]mac[/] {span(iface.mac, 'mac')}")
             lines.append("")
         return "\n".join(lines).rstrip()
 

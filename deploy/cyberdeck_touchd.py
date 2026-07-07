@@ -47,7 +47,7 @@ from evdev import InputDevice, ecodes, list_devices
 DEFAULT_CAL = "/etc/cyberdeck/touch-cal.json"
 # Sane starting guess for a Waveshare 3.5" (ADS7846); --calibrate overwrites it.
 DEFAULT_CAL_DATA = {
-    "swap_xy": True,   # ADS7846 is commonly rotated 90° vs the ILI9486 panel
+    "swap_xy": True,  # ADS7846 is commonly rotated 90° vs the ILI9486 panel
     "invert_x": False,
     "invert_y": True,
     "x_min": 200,
@@ -55,9 +55,10 @@ DEFAULT_CAL_DATA = {
     "y_min": 200,
     "y_max": 3900,
     # Gesture tuning (not part of corner calibration; safe to hand-edit).
-    "natural_scroll": True,   # drag down → content follows down (reveals above)
-    "tap_cells": 2,           # vertical travel (cells) before a tap becomes a swipe
-    "scroll_cells": 2,        # cells of finger travel per one wheel notch
+    "natural_scroll": True,  # drag down → content follows down (reveals above)
+    "tap_cells": 2,  # vertical travel (cells) before a tap becomes a swipe
+    "scroll_cells": 2,  # cells of finger travel per one wheel notch
+    "long_press_ms": 500,  # press-and-hold (no drag) this long → right-click
 }
 
 
@@ -132,6 +133,14 @@ def sgr_wheel(up: bool, col: int, row: int) -> bytes:
     return f"\x1b[<{btn};{col};{row}M".encode()
 
 
+def sgr_rpress(col: int, row: int) -> bytes:
+    return f"\x1b[<2;{col};{row}M".encode()  # button 2 → Textual right-click
+
+
+def sgr_rrelease(col: int, row: int) -> bytes:
+    return f"\x1b[<2;{col};{row}m".encode()
+
+
 def run_bridge(touch: InputDevice, cal_path: str, cmd: list[str]) -> int:
     cal = load_cal(cal_path)
     rows, cols = win_size(1)
@@ -159,18 +168,38 @@ def run_bridge(touch: InputDevice, cal_path: str, cmd: list[str]) -> int:
     pressed = False
     rx = ry = 0
     down_cell: tuple[int, int] | None = None  # where the finger landed
-    anchor_row = 0                            # last row a wheel notch was emitted at
-    is_swipe = False                          # has this gesture become a scroll?
+    anchor_row = 0  # last row a wheel notch was emitted at
+    is_swipe = False  # has this gesture become a scroll?
+    down_at = 0.0  # monotonic time the finger landed
+    long_fired = False  # has this press already emitted a right-click?
     natural = bool(cal.get("natural_scroll", True))
     tap_cells = max(1, int(cal.get("tap_cells", 2)))
     scroll_cells = max(1, int(cal.get("scroll_cells", 2)))
+    long_press_s = max(0.05, int(cal.get("long_press_ms", 500)) / 1000.0)
 
     def emit(seq: bytes) -> None:
         os.write(master, seq)
 
     try:
         while True:
-            r, _, _ = select.select([0, master, touch.fd], [], [])
+            # While a finger rests (not yet a swipe or long-press), wake up at the
+            # long-press deadline even with no new input, so a still hold fires.
+            timeout = None
+            if pressed and down_cell is not None and not is_swipe and not long_fired:
+                timeout = max(0.0, long_press_s - (time.monotonic() - down_at))
+            r, _, _ = select.select([0, master, touch.fd], [], [], timeout)
+            # Deadline reached with the finger still down and unmoved → right-click.
+            if (
+                not r
+                and pressed
+                and down_cell is not None
+                and not is_swipe
+                and not long_fired
+                and time.monotonic() - down_at >= long_press_s
+            ):
+                emit(sgr_rpress(*down_cell))
+                emit(sgr_rrelease(*down_cell))
+                long_fired = True
             if 0 in r:  # keyboard from fbterm → app
                 data = os.read(0, 4096)
                 if not data:
@@ -200,10 +229,12 @@ def run_bridge(touch: InputDevice, cal_path: str, cmd: list[str]) -> int:
                     elif ev.type == ecodes.EV_SYN and ev.code == ecodes.SYN_REPORT:
                         col, row = raw_to_cell(rx, ry, cal, cols, rows)
                         if pressed and down_cell is None:
-                            # finger down — defer: don't know yet if tap or swipe
+                            # finger down — defer: don't know yet if tap, swipe, or hold
                             down_cell = (col, row)
                             anchor_row = row
                             is_swipe = False
+                            long_fired = False
+                            down_at = time.monotonic()
                         elif pressed and down_cell is not None:
                             if not is_swipe and abs(row - down_cell[1]) >= tap_cells:
                                 is_swipe = True
@@ -218,11 +249,14 @@ def run_bridge(touch: InputDevice, cal_path: str, cmd: list[str]) -> int:
                                     emit(sgr_wheel(not natural, col, row))
                                     anchor_row -= scroll_cells
                         elif not pressed and down_cell is not None:
-                            if not is_swipe:  # a tap → click at the landing cell
+                            # A tap → left click, UNLESS it became a swipe or the
+                            # long-press already emitted its right-click.
+                            if not is_swipe and not long_fired:
                                 emit(sgr_press(*down_cell))
                                 emit(sgr_release(*down_cell))
                             down_cell = None
                             is_swipe = False
+                            long_fired = False
     finally:
         termios.tcsetattr(0, termios.TCSADRAIN, old)
         with contextlib.suppress(OSError):
@@ -287,15 +321,15 @@ def calibrate(touch: InputDevice, cal_path: str) -> int:
 
     if swap_xy:
         horiz = axis(1, tl, tr, br, bl)  # raw Y drives columns
-        vert = axis(0, tl, tr, br, bl)   # raw X drives rows
+        vert = axis(0, tl, tr, br, bl)  # raw X drives rows
     else:
         horiz = axis(0, tl, tr, br, bl)
         vert = axis(1, tl, tr, br, bl)
 
-    left = (horiz[0] + horiz[3]) / 2   # TL,BL
+    left = (horiz[0] + horiz[3]) / 2  # TL,BL
     right = (horiz[1] + horiz[2]) / 2  # TR,BR
-    top = (vert[0] + vert[1]) / 2      # TL,TR
-    bottom = (vert[2] + vert[3]) / 2   # BR,BL
+    top = (vert[0] + vert[1]) / 2  # TL,TR
+    bottom = (vert[2] + vert[3]) / 2  # BR,BL
 
     cal = {
         "swap_xy": swap_xy,

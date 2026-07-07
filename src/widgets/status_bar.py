@@ -94,6 +94,15 @@ class StatusBar(Widget):
         else:
             self._bat = ""
 
+    def _clip_segment(self) -> str:
+        """📋 with the entry count — a tap opens the full clipboard history.
+
+        Hidden when empty so the strip stays clean until the first copy.
+        """
+        clip = getattr(self.app, "deck_clipboard", None)
+        count = len(clip.entries) if clip is not None else 0
+        return f"[@click=app.open('clipboard')]📋 {count}[/]   " if count else ""
+
     def _running_jobs(self) -> int:
         try:
             return sum(1 for w in self.app.workers if w.state == WorkerState.RUNNING)
@@ -116,7 +125,9 @@ class StatusBar(Widget):
         # Each segment is a click link to its detail screen (app.action_open).
         clock_seg = f"[@click=app.open('clock')]{clock}[/]"
         jobs_seg = f"[@click=app.open('jobs')]⚙ {jobs}[/]   "
-        right = f"{jobs_seg}{clock_seg}" if jobs else clock_seg
+        clip_seg = self._clip_segment()
+        right_core = f"{jobs_seg}{clock_seg}" if jobs else clock_seg
+        right = f"{clip_seg}{right_core}"
         net_seg = f"[@click=app.open('network')]{self._net}[/]"
         bat_seg = f"[@click=app.open('battery')]{self._bat}[/]   "
         left = f"{bat_seg}{net_seg}" if self._bat else net_seg

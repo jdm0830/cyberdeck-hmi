@@ -146,7 +146,7 @@ class PinPad(Widget):
             A string of filled and empty characters representing the current
             PIN entry state.
         """
-        filled = "\u25cf"  # ●
+        filled = "\u25cf"  # 🟢
         empty = "\u25cb"  # ○
         chars = [filled if i < len(self.value) else empty for i in range(self.max_length)]
         return " ".join(chars)

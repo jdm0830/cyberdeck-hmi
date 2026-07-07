@@ -8,6 +8,7 @@ import os
 import shlex
 import subprocess
 
+from rich.markup import escape
 from textual.app import ComposeResult
 from textual.containers import Vertical
 from textual.screen import Screen
@@ -49,12 +50,14 @@ class TerminalScreen(Screen):
         working_directory: str | None = None,
         env: dict[str, str] | None = None,
         detach: bool = False,
+        label: str | None = None,
         **kwargs,
     ) -> None:
         self.command = command
         self.working_directory = working_directory
         self.env = env
         self.detach = detach
+        self.label = label
         self._proc: subprocess.Popen | None = None
         super().__init__(**kwargs)
 
@@ -81,7 +84,15 @@ class TerminalScreen(Screen):
             self._launch_foreground()
 
     def _launch_foreground(self) -> None:
-        """Suspend the TUI, hand the terminal to the child, then resume."""
+        """Suspend the TUI, hand the terminal to the child, then resume.
+
+        Handing off needs a real controlling terminal (fbterm on the deck). In
+        the browser emulator / headless (textual-serve) there is none, so
+        ``App.suspend`` raises :class:`SuspendNotSupported`; there we show a
+        "needs a terminal" notice rather than run an interactive tool headless.
+        """
+        from textual.app import SuspendNotSupported
+
         try:
             args = shlex.split(self.command)
         except ValueError as exc:
@@ -91,18 +102,41 @@ class TerminalScreen(Screen):
 
         returncode = 0
         # App.suspend() restores the terminal so the child (htop, vim, …) owns it.
-        with self.app.suspend():
-            try:
-                returncode = subprocess.call(
-                    args,
-                    cwd=self.working_directory,
-                    env=self._build_env(),
-                )
-            except (FileNotFoundError, OSError) as exc:
-                returncode = 127
-                print(f"cyberdeck: failed to launch {self.command!r}: {exc}")
+        try:
+            with self.app.suspend():
+                try:
+                    returncode = subprocess.call(
+                        args,
+                        cwd=self.working_directory,
+                        env=self._build_env(),
+                    )
+                except (FileNotFoundError, OSError) as exc:
+                    returncode = 127
+                    print(f"cyberdeck: failed to launch {self.command!r}: {exc}")
+        except SuspendNotSupported:
+            self._show_no_tty_notice()
+            return
 
         self._return_to_menu(returncode)
+
+    def _show_no_tty_notice(self) -> None:
+        """No tty for the handoff (browser emulator): explain instead of hanging.
+
+        Interactive tools (htop, msfconsole, editors, live monitors) need a real
+        terminal, which only exists on the deck (fbterm). Rather than run them
+        headless — where they die on EOF or hang forever — show a clear notice.
+        Info tools don't reach here: they run in capture mode (see the toolkit).
+        """
+        from .command_output import CommandOutputScreen
+
+        name = self.label or self.command
+        notice = (
+            f"[b]{escape(name)}[/b] needs an interactive terminal.\n\n"
+            "[$text-muted]It runs on the deck (fbterm), which hands the real "
+            "terminal to the tool. There's no terminal to hand off here in the "
+            "browser emulator.[/]"
+        )
+        self.app.switch_screen(CommandOutputScreen(self.command, label=self.label, notice=notice))
 
     def _launch_detached(self) -> None:
         """Launch in the background (reparented to init) and pop back to menu."""
