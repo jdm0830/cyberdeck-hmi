@@ -1,6 +1,6 @@
 [Unit]
 Description=CyberDeckOS TUI (self-detecting launcher: panel/desktop/bare, tty1)
-After=systemd-user-sessions.service cyberdeck-input.service
+After=systemd-user-sessions.service deck-input.service
 # Take tty1 from the login getty.
 Conflicts=getty@tty1.service
 After=getty@tty1.service

@@ -100,7 +100,15 @@ def build_command(mode: str, app: str) -> tuple[list[str], dict[str, str]]:
     env: dict[str, str] = {}
     if mode == "panel":
         env["TEXTUAL_ANIMATIONS"] = "none"  # the slow SPI panel can't afford them
-        argv = [FBTERM, "--cursor-interval=0", "--", SYS_PYTHON, TOUCHD, "--", app]
+        # fbterm is a 256-color terminal, but the app inherits the console's
+        # TERM=linux which Rich clamps to 16 flat colors. Hand the app
+        # TERM=xterm-256color (wrapped right before it, so it wins over whatever
+        # fbterm/systemd set) so the theme renders at fbterm's full 256 palette.
+        argv = [
+            FBTERM, "--cursor-interval=0", "--",
+            SYS_PYTHON, TOUCHD, "--",
+            "/usr/bin/env", "TERM=xterm-256color", app,
+        ]
     elif mode == "desktop":
         argv = [SYS_PYTHON, MOUSED, "--", app]
     else:

@@ -1,52 +1,74 @@
-# Running CyberDeckOS on the deck (ILI9486 SPI panel)
+# Running CyberDeckOS on the deck (v2 backplane, ILI9341 SPI panel)
 
-The deck (Radxa Cubie A5E, Debian 11 arm64) shows a **480×320 ILI9486 SPI panel**
-as a bare framebuffer console on `tty1` — no X/Wayland. Getting the Textual TUI
-on it (with touch) takes two pieces:
+The deck is the **A733 (A7S) v2 backplane** (Armbian trixie, aarch64). It shows a
+**320×240 ILI9341 SPI panel** (`fb_ili9341`) as a bare framebuffer console on
+`tty1` — no X/Wayland. Getting the Textual TUI on it (with touch) takes two
+pieces:
 
 1. **fbterm** — a framebuffer terminal emulator. The raw Linux VT console does
    **not** implement the alternate-screen / cursor / mouse escapes Textual uses,
    so pointing the app at `/dev/tty1` yields a blank screen + blinking cursor.
-   fbterm draws to `/dev/fb0` and gives the app a real pty. (`kmscon` is KMS-only
-   and will NOT drive an fbdev/SPI panel.)
+   fbterm draws to `/dev/fb0` and gives the app a real pty. It is a **256-color**
+   terminal (not truecolor), so the launcher hands the app `TERM=xterm-256color`
+   — otherwise the inherited `TERM=linux` clamps Textual to 16 flat colors.
 2. **`cyberdeck_touchd.py`** — a touch→mouse pty bridge. fbterm has no usable
    pointer input, so the bridge owns the app's pty: fbterm renders + feeds the
-   keyboard, the bridge reads the **ADS7846** resistive touchscreen
-   (`/dev/input/event4`) and injects **SGR(1006) mouse** events.
-   **tap = click, vertical swipe = wheel-scroll** (Textual only scrolls on wheel).
+   keyboard, the bridge reads the **ADS7846** resistive touchscreen and injects
+   **SGR(1006) mouse** events. **tap = click, vertical swipe = wheel-scroll**
+   (Textual only scrolls on wheel). Front buttons are handled separately by
+   `deck-input.service` (UART→uinput), which arrives as normal keys through the VT.
 
 ## One-time deck setup
 
+System Python is **3.13** (≥3.11), so no `uv`/standalone-CPython dance — a plain
+venv works. `apt-get update` **first**: the trixie index goes stale fast and a
+pinned `.deb` will 404. trixie also strips `ensurepip`, so `venv` needs the
+**versioned** `python3.13-venv` package (not plain `python3-venv`).
+
 ```sh
-apt install -y git fbterm python3-evdev      # python3-evdev = bridge dep
-# Python 3.11+ via uv (distro python is 3.9; the app needs >=3.11):
-curl -LsSf https://astral.sh/uv/install.sh | sh
-~/.local/bin/uv python install 3.12
+apt-get update
+apt-get install -y fbterm python3-evdev fonts-terminus python3.13-venv
 cd /opt/cyberdeck-tui
-~/.local/bin/uv venv --python 3.12 .venv
-~/.local/bin/uv pip install --python .venv/bin/python -e .
+python3 -m venv .venv
+.venv/bin/pip install -e .                                   # textual 8.x, pydantic 2.x
 install -Dm644 cyberdeck.yaml.example /etc/cyberdeck/cyberdeck.yaml   # if absent
 ```
 
-Code is deployed from the dev box with `git archive HEAD | ssh root@DECK 'tar -x -C /opt/cyberdeck-tui'`
-(the deck has no Gitea deploy key — it's a one-way push). See the `deck-deploy` memory.
+Mask `brltty` — it auto-runs on this image and registers a phantom keyboard
+input device (pure downside on the deck):
+
+```sh
+systemctl mask --now brltty.service brltty.socket
+```
+
+Code is deployed from the dev box (the deck has no Gitea deploy key — one-way push):
+
+```sh
+git archive HEAD | ssh root@192.168.220.239 'tar -x -C /opt/cyberdeck-tui'
+```
 
 ## Calibrate touch (once)
 
-Tap the four corners in order — **TL, TR, BR, BL**, one firm tap each. The
-prompts print to *this* (SSH) side; the panel is blank during calibration.
+The device-tree overlay already applies `ti,swap-xy` + min/max, so the ADS7846
+evdev emits screen-oriented coords. The touch bridge has its **own** calibration
+layer on top (raw ADC → terminal cells); its ILI9486-era defaults
+(`swap_xy=true, invert_y=true`) double-transform this panel and scramble taps.
+Fix by capturing this panel's real corners — the tool self-derives orientation
+and range, so it cancels out whatever the DT already did:
 
 ```sh
-systemctl stop cyberdeck-tui.service 2>/dev/null   # free the touchscreen
+systemctl stop cyberdeck-tui.service            # free the touchscreen (one reader only)
 python3 /opt/cyberdeck-tui/deploy/cyberdeck_touchd.py --calibrate \
   --cal /etc/cyberdeck/touch-cal.json
+systemctl start cyberdeck-tui.service
 ```
 
-Writes `/etc/cyberdeck/touch-cal.json`. Hand-tunable keys: `natural_scroll`
-(flip if scroll feels backwards), `scroll_cells` (finger travel per wheel notch),
-`tap_cells` (travel before a tap counts as a swipe), plus `swap_xy/invert_x/
-invert_y/x_min/x_max/y_min/y_max`. Only one process may read `event4` at a time —
-kill any stray `--calibrate` before launching.
+Tap the four corners in order — **TL, TR, BR, BL**, one firm tap each. Prompts
+print to *this* (SSH) side; the panel is blank during calibration. Writes
+`/etc/cyberdeck/touch-cal.json` (device-local, not in the repo, survives reboot).
+Hand-tunable keys: `natural_scroll` (flip if scroll feels backwards),
+`scroll_cells` (finger travel per wheel notch), `tap_cells` (travel before a tap
+counts as a swipe), plus `swap_xy/invert_x/invert_y/x_min/x_max/y_min/y_max`.
 
 ## Run it
 
@@ -56,7 +78,7 @@ command per device:
 
 | What it detects | Mode | What it runs |
 | --- | --- | --- |
-| small fbdev (≤800px wide) + a touchscreen | `panel` | fbterm + `cyberdeck_touchd.py` (touch→SGR mouse), `TEXTUAL_ANIMATIONS=none` |
+| small fbdev (≤800px wide) + a touchscreen | `panel` | fbterm + `cyberdeck_touchd.py` (touch→SGR mouse), `TERM=xterm-256color`, `TEXTUAL_ANIMATIONS=none` |
 | a relative pointer (e.g. the Crowview Note trackpad) | `desktop` | `cyberdeck_moused.py` (trackpad→SGR mouse + a visible cursor) — no fbterm |
 | neither | `bare` | the app straight (dev shells / SSH) |
 
@@ -99,6 +121,6 @@ when its text changes (idle ≈ 1 repaint/min, not /sec), the loader animates at
 4fps not 10, `TEXTUAL_ANIMATIONS=none`, fbterm cursor-blink off, and the PIN pad
 is compact so it fits ~20 rows without clipping/scrolling.
 
-Not yet tried (needs the device): raise the fbtft **SPI clock / fps** in the
-panel's device-tree overlay (`spi-max-frequency`, `fps`), and tune the fbterm
-font size (`-s N`) so the cell grid matches the app's ~60-column design.
+Not yet tuned (needs the device): the fbtft **SPI clock / fps** in the panel's
+device-tree overlay (`spi-max-frequency`, `fps`), and the fbterm font size
+(`-s N`) so the cell grid matches the app's layout at 320×240.
