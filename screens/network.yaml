@@ -1,0 +1,18 @@
+# CyberDeck fb HMI — placeholder "network" screen (Phase 3 nav target).
+id: network
+size: [320, 240]
+background: bg
+regions:
+  - id: statusbar
+    rect: [0, 0, 320, 20]
+    z: 10
+    fill: surface
+  - id: banner
+    anchor: { below: statusbar, left: 8, w: 304, h: 140 }
+    z: 1
+    fill: accent2
+  - id: btn-back
+    rect: [8, 176, 304, 56]
+    z: 1
+    fill: muted
+    touch: { action: "screen:menu" }
