@@ -20,7 +20,7 @@ NET_CLASS = Path("/sys/class/net")
 # Icon per interface kind — the status bar and network screen both loop over the
 # live interfaces and pick from here, so adding a kind is a one-line change.
 # Ethernet = 🖧 (the wired-LAN glyph), NOT a power plug.
-KIND_ICON = {"wifi": "📶", "ethernet": "🖧", "other": "🔗"}
+KIND_ICON = {"wifi": "≋", "ethernet": "⊞", "other": "∞"}
 
 
 def parse_default_iface(route_text: str) -> str | None:
@@ -247,6 +247,6 @@ def status_icons() -> str:
     """Space-joined icons for the status bar: 🌐 (internet) + one per live link."""
     icons: list[str] = []
     if primary_ip() is not None:
-        icons.append("🌐")
+        icons.append("⊕")  # online (globe emoji -> "?" on the fbterm panel font)
     icons.extend(i.icon for i in list_interfaces() if i.up)
     return " ".join(icons) if icons else "✖"

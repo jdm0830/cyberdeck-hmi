@@ -38,20 +38,22 @@ def default_main_menu() -> list[MenuItem]:
 
     Get Started (welcome) → Explore (tools) → Settings → Power.
     """
-    return [
+    from ..services import power
+
+    _menu = [
         MenuItem(
             id="get-started",
             label="Get Started",
-            icon="👋",
+            icon="▸",
             type="internal",
             action="screen:welcome",
         ),
-        _sub("explore", "Explore", "🧭", build_explore()),
+        _sub("explore", "Explore", "✦", build_explore()),
         MenuItem(
-            id="controls", label="Controls", icon="🎛", type="internal", action="screen:controls"
+            id="controls", label="Controls", icon="≡", type="internal", action="screen:controls"
         ),
         MenuItem(
-            id="netmodes", label="Net Modes", icon="📡", type="internal", action="screen:netmodes"
+            id="netmodes", label="Net Modes", icon="≋", type="internal", action="screen:netmodes"
         ),
         _sub(
             "settings",
@@ -61,70 +63,70 @@ def default_main_menu() -> list[MenuItem]:
                 MenuItem(
                     id="sysinfo",
                     label="System Info",
-                    icon="📊",
+                    icon="▦",
                     type="internal",
                     action="screen:sysinfo",
                 ),
                 MenuItem(
                     id="battery",
                     label="Battery",
-                    icon="🔋",
+                    icon="⚡",
                     type="internal",
                     action="screen:battery",
                 ),
                 MenuItem(
                     id="display",
                     label="Display",
-                    icon="🔆",
+                    icon="☀",
                     type="internal",
                     action="screen:display",
                 ),
                 MenuItem(
                     id="clock",
                     label="Clock",
-                    icon="🕐",
+                    icon="◷",
                     type="internal",
                     action="screen:clock",
                 ),
                 MenuItem(
                     id="theme",
                     label="Theme",
-                    icon="🎨",
+                    icon="◈",
                     type="internal",
                     action="screen:theme",
                 ),
                 MenuItem(
                     id="vpn",
                     label="VPN",
-                    icon="🔒",
+                    icon="⌘",
                     type="internal",
                     action="screen:vpn",
                 ),
                 MenuItem(
                     id="jobs",
                     label="Jobs",
-                    icon="🛠",
+                    icon="⚒",
                     type="internal",
                     action="screen:jobs",
                 ),
                 MenuItem(
                     id="screensaver",
                     label="Screensaver",
-                    icon="🌧",
+                    icon="☂",
                     type="internal",
                     action="screen:screensaver",
                 ),
                 MenuItem(
                     id="input",
                     label="Input Device",
-                    icon="🎮",
+                    icon="⌨",
                     type="internal",
                     action="screen:input",
                 ),
                 MenuItem(
                     id="install-all",
                     label="Install All Tools",
-                    icon="⤓",
+                    icon="↧",
                     type="internal",
                     action="install_all",
                 ),
@@ -133,7 +135,7 @@ def default_main_menu() -> list[MenuItem]:
         _sub(
             "power",
             "Power",
-            "⏻",
+            "⊙",
             [
                 _cmd(
                     "reboot",
@@ -154,6 +156,15 @@ def default_main_menu() -> list[MenuItem]:
             ],
         ),
     ]
+
+    # No battery in sysfs on this platform (external/unsensed) -> drop the Battery
+    # settings item entirely rather than show a dead screen.
+    if power.discover() is None:
+        for item in _menu:
+            if item.id == "settings" and item.items:
+                item.items = [i for i in item.items if i.id != "battery"]
+
+    return _menu
 
 
 class MenuScreen(DeckScreen):

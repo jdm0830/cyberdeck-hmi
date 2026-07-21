@@ -134,7 +134,7 @@ async def test_display_screen_with_fake_backlight(tmp_path):
 
 @pytest.mark.asyncio
 async def test_full_menu_navigation(tmp_path, monkeypatch):
-    """Boot the real app (login off) and walk the Flipper-style menu."""
+    """Boot the real app (login off) and walk the built-in menu."""
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / ".config"))
     monkeypatch.setenv("CYBERDECK_INPUT_MAP", str(tmp_path / "input-map.json"))

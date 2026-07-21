@@ -157,6 +157,26 @@ class CyberDeckApp(App):
         variables = super().get_css_variables()
         compact = self._compact if self._compact is not None else True
         variables.update(layout.tokens(compact))
+        # Map our theme onto Textual's own colour variables so $-styled widgets
+        # (loader logo, breadcrumb, scroll hints, toasts) render in the theme —
+        # otherwise they fall through to Textual's default (non-green) theme.
+        t = getattr(self, "cfg", None) and self.cfg.theme
+        if t is not None:
+            variables.update(
+                {
+                    "primary": t.primary,
+                    "secondary": t.secondary,
+                    "accent": t.accent_cool,
+                    "background": t.background,
+                    "surface": t.surface,
+                    "panel": t.surface,
+                    "foreground": t.text,
+                    "text": t.text,
+                    "text-muted": t.muted,
+                    "text-disabled": t.muted,
+                    "success": t.primary,
+                }
+            )
         return variables
 
     def on_resize(self, event) -> None:

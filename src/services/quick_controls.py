@@ -90,20 +90,54 @@ def _blocked(value: object) -> bool:
     return str(value).strip().lower() in {"blocked", "1", "true", "yes"}
 
 
+def _rfkill_sysfs() -> dict[str, bool]:
+    """Radio block state from /sys/class/rfkill — the kernel interface, present on
+    every version (no ``rfkill`` binary needed). ``{key: blocked}``."""
+    from pathlib import Path
+
+    base = Path("/sys/class/rfkill")
+    if not base.is_dir():
+        return {}
+    agg: dict[str, bool] = {}
+    for d in sorted(base.glob("rfkill*")):
+        try:
+            typ = (d / "type").read_text().strip()
+            soft = (d / "soft").read_text().strip()
+            hard = (d / "hard").read_text().strip()
+        except OSError:
+            continue
+        key = _RFKILL_TYPES.get(typ)
+        if key is None:
+            continue
+        blocked = soft == "1" or hard == "1"
+        # Any UNblocked device of a type => that type is ON (not blocked).
+        agg[key] = agg.get(key, True) and blocked
+    return agg
+
+
 def radio_states() -> dict[str, bool | None]:
     """Return ``{"wifi": blocked?, "bluetooth": blocked?}``.
 
-    ``True`` = blocked/off, ``False`` = unblocked/on, ``None`` = unknown
-    (tool missing or unparseable).
+    ``True`` = blocked/off, ``False`` = unblocked/on, ``None`` = unknown.
+    Reads sysfs first (version-independent); falls back to the ``rfkill`` binary,
+    whose JSON flag spelling has been both ``--json`` and ``--output-json`` across
+    util-linux versions.
     """
     result: dict[str, bool | None] = {"wifi": None, "bluetooth": None}
-    proc = _run(["rfkill", "--output-json"])
-    if proc is None or proc.returncode != 0 or not proc.stdout.strip():
-        return result
-    parsed = parse_rfkill_json(proc.stdout)
+    sysfs = _rfkill_sysfs()
     for key in result:
-        if key in parsed:
-            result[key] = parsed[key]
+        if key in sysfs:
+            result[key] = sysfs[key]
+    if any(v is not None for v in result.values()):
+        return result
+    for flag in ("--json", "--output-json"):
+        proc = _run(["rfkill", flag])
+        if proc is not None and proc.returncode == 0 and proc.stdout.strip():
+            parsed = parse_rfkill_json(proc.stdout)
+            for key in result:
+                if key in parsed:
+                    result[key] = parsed[key]
+            return result
     return result
 
 

@@ -124,3 +124,32 @@ is compact so it fits ~20 rows without clipping/scrolling.
 Not yet tuned (needs the device): the fbtft **SPI clock / fps** in the panel's
 device-tree overlay (`spi-max-frequency`, `fps`), and the fbterm font size
 (`-s N`) so the cell grid matches the app's layout at 320×240.
+
+## Colour on the panel — fbterm is the bottleneck (temporary)
+
+The **panel itself does full RGB565 colour** — proven by `deploy/fbtest.py`, which
+writes raw colour bars straight to `/dev/fb0` (bypassing fbterm) and shows vivid,
+correct red/green/blue/etc. But **fbterm mangles colour**: through it, this panel
+only renders the **8 base ANSI colours in bold** (`ESC[1;32m` = true green). Its
+256-colour cube shows teal/grey, truecolor shows grey, and the 90-97 "bright"
+codes and non-bold ANSI show grey. `deploy/colortest.sh` is the on-glass probe
+that established this (run it under fbterm on tty1).
+
+Consequences baked into the current theme (interim, until the renderer below):
+
+- Launcher sets **`TERM=xterm`** (16-colour), not `xterm-256color`.
+- The **`Matrix Green`** palette is all ANSI-green (`#00aa00`), and every text rule
+  carries **`text-style: bold`** — bold is *mandatory* for colour to show.
+- Bar/segment colours are emitted as **literal theme hex + bold in `theme.py`**
+  (not `$`-vars, which can fall back to Textual's grey defaults).
+- Menu/status icons use **font-safe BMP glyphs**, not emoji — the DejaVu/Terminus
+  panel fonts have no emoji, so emoji render as `?`. Verify a glyph before using
+  it: `fc-list ":charset=<HEX>" family`.
+
+**Direction:** replace fbterm with a **direct-`/dev/fb0` renderer** (Pillow →
+RGB565, dirty-region updates) that pixel-renders the Textual UI — full colour +
+true colour emoji, and the foundation for a graphical HMI. SDL2/pygame are out
+(they need KMS/DRM; this is a bare fbtft fbdev). `fbtest.py` proves the pipeline.
+
+The real panel grid is **45×17** (DejaVu at fbterm `font-size=12`), not 53×20 —
+size screens to that.

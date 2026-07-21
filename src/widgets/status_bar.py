@@ -27,24 +27,28 @@ class StatusBar(Widget):
     """Top status strip. Mount once per screen (it's cheap)."""
 
     DEFAULT_CSS = """
+    /* text-style: bold is mandatory on the fbterm panel — it only renders ANSI
+       colours in bold form; non-bold shows grey. Bars must carry bold too. */
     StatusBar {
         dock: top;
         height: 1;
         width: 100%;
         background: $surface;
-        color: $text-muted;
+        color: $text;
+        text-style: bold;
     }
     StatusBar Horizontal { height: 1; width: 100%; }
     StatusBar #sb-left  { width: 1fr; height: 1; content-align: left middle; padding: $deck-pad-x; }
     StatusBar #sb-right { width: auto; height: 1; content-align: right middle; padding: $deck-pad-x; }
-    /* Segments are [@click] links but shouldn't look like hyperlinks: no
-       underline, same muted colour as the bar, just a subtle highlight on tap. */
+    /* Segments are [@click] links; keep them bold (needed for colour) but not
+       underlined, so they read as bar text, not hyperlinks. */
     StatusBar Static {
-        link-color: $text-muted;
-        link-style: none;
+        text-style: bold;
+        link-color: $text;
+        link-style: bold;
         link-color-hover: $text;
         link-background-hover: $surface;
-        link-style-hover: none;
+        link-style-hover: bold;
     }
     """
 
@@ -89,7 +93,7 @@ class StatusBar(Widget):
         except Exception:
             bat = None
         if bat is not None and bat.percent is not None:
-            glyph = "⚡" if bat.charging else "🔋"
+            glyph = "⚡" if bat.charging else "▮"
             self._bat = f"{glyph} {bat.percent}%"
         else:
             self._bat = ""
@@ -101,7 +105,7 @@ class StatusBar(Widget):
         """
         clip = getattr(self.app, "deck_clipboard", None)
         count = len(clip.entries) if clip is not None else 0
-        return f"[@click=app.open('clipboard')]📋 {count}[/]   " if count else ""
+        return f"[@click=app.open('clipboard')]▤ {count}[/]   " if count else ""
 
     def _running_jobs(self) -> int:
         try:

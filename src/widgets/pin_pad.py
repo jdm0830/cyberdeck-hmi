@@ -57,16 +57,16 @@ class PinPad(Widget):
     # override here is silently squeezed out (it collapsed the digit's content row
     # to nothing, leaving empty bordered boxes). The theme owns the box model.
     DEFAULT_CSS = """
-    /* Compact, self-contained keypad: sizes to its keys and centres itself
-       rather than stretching to fill — the deck panel has little room to spare. */
+    /* Fill the panel: the keypad STRETCHES across the full screen width with fr
+       columns instead of sitting as a small left/centre block wasting the panel. */
     PinPad {
         height: auto;
-        width: auto;
+        width: 100%;
         align: center middle;
     }
 
     PinPad > Vertical {
-        width: auto;
+        width: 100%;
         height: auto;
     }
 
@@ -75,24 +75,24 @@ class PinPad(Widget):
         height: 1;
         content-align: center middle;
         text-style: bold;
-        color: #ffb800;
+        color: $accent;
     }
 
-    /* 3x4 grid of fixed-width keys (7 cols each). Each key is 3 rows tall — a
-       round border (top+bottom) plus one content row for the digit — so the pad
-       is 1 (display) + 12 (grid) = 13 rows and stays a comfortable touch target. */
+    /* 3x4 grid stretched to full width (fr columns). Each key is 3 rows tall — a
+       round border (top+bottom) + one digit row — so the pad is 1 (display) +
+       12 (grid) = 13 rows and spans nearly the whole 45-col panel width. */
     PinPad #pin-grid {
-        width: auto;
+        width: 100%;
         height: auto;
         grid-size: 3 4;
-        grid-columns: $deck-key;
+        grid-columns: 1fr 1fr 1fr;
         grid-rows: 3;
-        grid-gutter: 0 $deck-gap;
+        grid-gutter: 0 1;
     }
 
     PinPad #pin-grid Button {
-        width: $deck-key;
-        min-width: $deck-key;
+        width: 100%;
+        min-width: 0;
         height: $deck-touch;
         min-height: $deck-touch;
     }

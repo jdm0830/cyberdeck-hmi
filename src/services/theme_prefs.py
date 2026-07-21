@@ -50,16 +50,22 @@ PALETTES: dict[str, dict[str, str]] = {
         "accent_warm": "#ff7b00",
         "accent_cool": "#ffb000",
     },
+    # Monochrome phosphor-green tuned for the fbterm SPI panel. That fbterm only
+    # renders the 8 BASE ANSI colours (+bold); its 256-cube shows teal, the 90-97
+    # bright codes and truecolor show grey. So every colour here is a mid-green
+    # (#00aa00) that Rich/Textual (in 16-colour "standard" mode via TERM=xterm)
+    # maps to ANSI green (SGR 32) — which with bold (see theme.py) emits the
+    # \e[1;32m the glass renders as TRUE green. Background is ANSI black.
     "Matrix Green": {
-        "primary": "#00ff66",
-        "secondary": "#00b347",
-        "background": "#001209",
-        "surface": "#022012",
-        "text": "#9dffbf",
-        "muted": "#2f7a4d",
-        "border": "#003a1c",
-        "accent_warm": "#00b347",
-        "accent_cool": "#00ff66",
+        "primary": "#00aa00",
+        "secondary": "#00aa00",
+        "background": "#000000",
+        "surface": "#000000",
+        "text": "#00aa00",
+        "muted": "#008000",
+        "border": "#008000",
+        "accent_warm": "#00aa00",
+        "accent_cool": "#00aa00",
     },
     "Night": {
         "primary": "#5b7cff",

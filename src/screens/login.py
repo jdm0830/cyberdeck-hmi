@@ -34,9 +34,10 @@ class LoginScreen(Screen):
         align: center middle;
     }
     LoginScreen #login-container {
-        width: 80%;
+        width: 100%;
         height: auto;
         align: center middle;
+        padding: 0 1;
     }
     LoginScreen #login-heading {
         width: 100%;
@@ -57,6 +58,16 @@ class LoginScreen(Screen):
         height: auto;
         content-align: center middle;
         color: $error;
+    }
+    /* Flat 1-row fallback link so heading(1)+pad(13)+this(1) fits the 17-row
+       panel with margin to spare — no bordered 3-row button pushing it to scroll. */
+    LoginScreen #btn-password-mode {
+        height: 1;
+        min-height: 1;
+        width: auto;
+        border: none;
+        padding: 0 1;
+        text-style: bold;
     }
     """
 
@@ -187,7 +198,7 @@ class LoginScreen(Screen):
         if self.method == "pin":
             yield PinPad(max_length=self.pin_length, id="pin-pad")
             if self.allow_password_fallback:
-                yield Center(Button("Use Password", id="btn-password-mode", variant="default"))
+                yield Center(Button("Use Password", id="btn-password-mode", classes="-flat"))
         else:
             yield Static("•" * len(self.password_value), id="password-display")
             yield OnScreenKeyboard(id="osk")

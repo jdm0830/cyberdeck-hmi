@@ -59,8 +59,11 @@ def test_parse_wpctl():
 
 
 def test_set_radio_no_tool(monkeypatch):
-    # Force every tool to look missing -> graceful False/None.
+    # Force every source to look absent -> graceful False/None. radio_states now
+    # reads /sys/class/rfkill first, so stub that empty AND the rfkill binary.
     monkeypatch.setattr(qc, "_have", lambda _tool: False)
+    monkeypatch.setattr(qc, "_rfkill_sysfs", lambda: {})
+    monkeypatch.setattr(qc, "_run", lambda *a, **k: None)
     assert qc.set_radio("wifi", on=True) is False
     assert qc.get_volume() is None
     assert qc.volume_backend() is None

@@ -107,8 +107,13 @@ class MatrixRain(Widget):
         width = max(1, self._cols)
         if y >= self._rows or not self._grid:
             return Strip([Segment(" " * width)], width)
-        bright = Style(color="bright_green", bold=True)
-        dim = Style(color="green")
+        # This fbterm panel only renders green in bold ANSI form. Use the same hex
+        # the theme uses (#00aa00 -> ANSI green 2, bold -> the \e[1;32m the glass
+        # shows as true green). Named "green"/"bright_green" did not render here.
+        # Only bold-green is available, so head vs trail can't differ in brightness;
+        # the head is marked with reverse for a subtle highlight.
+        bright = Style(color="#00aa00", bold=True, reverse=True)
+        dim = Style(color="#00aa00", bold=True)
         segments: list[Segment] = []
         for x in range(self._cols):
             ch = self._grid[y][x]
@@ -153,9 +158,11 @@ class SkullPulse(Widget):
     def render(self):  # type: ignore[override]
         from rich.text import Text
 
-        # Pulse between dim and bright red via the 8-step phase (triangle wave).
+        # Pulse via the 8-step phase. fbterm renders red only in bold ANSI form
+        # (#aa0000 -> ANSI red 1, bold); "bright_red"/non-bold "red" show grey.
+        # Only bold-red is available so the pulse is reverse-video, not brightness.
         bright = self._phase < 4
-        style = "bold bright_red" if bright else "red"
+        style = "bold #aa0000 reverse" if bright else "bold #aa0000"
         return Text(self._art, style=style, justify="center")
 
 
