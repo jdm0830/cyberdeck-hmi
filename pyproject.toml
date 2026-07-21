@@ -28,6 +28,8 @@ dependencies = [
     "textual>=0.85.0",
     "pyyaml>=6.0",
     "pydantic>=2.0",
+    "pillow>=10.0",  # src/fb: framebuffer HMI renderer (Canvas, image regions)
+    "numpy>=1.24",   # src/fb: fast RGB565 conversion
 ]
 
 [project.optional-dependencies]
