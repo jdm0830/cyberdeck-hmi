@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from src.fb import layout, modal
-from src.fb.input import ButtonPress, TouchTap
+from src.fb.input import Back, Select, TouchTap
 from src.fb.models import ScreenDef
 from src.fb.runtime import Runtime
 
@@ -113,9 +113,9 @@ def test_enter_confirms_esc_cancels() -> None:
     rt = _runtime()
     got: list[bool] = []
     rt.open_modal(modal.Modal("t", "m"), got.append)
-    rt.handle(ButtonPress("enter"))
+    rt.handle(Select())
     rt.open_modal(modal.Modal("t", "m"), got.append)
-    rt.handle(ButtonPress("esc"))
+    rt.handle(Back())
     assert got == [True, False]
 
 

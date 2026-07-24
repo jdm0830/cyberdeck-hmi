@@ -8,9 +8,11 @@ blank timer powers the fbtft panel down otherwise), then dispatch:
 
 - :class:`~src.fb.input.TouchTap` — :func:`~src.fb.input.hit_test` the current
   screen and fire the region's ``touch.action``.
-- :class:`~src.fb.input.ButtonPress` — ``up``/``down`` cycle focus through the
-  touch-actionable regions (top-to-bottom, left-to-right; a focus ring is drawn
-  over the region), ``enter`` fires the focused action, ``esc`` navigates back.
+- :class:`~src.fb.input.Nav` / :class:`~src.fb.input.Scroll` — cycle focus
+  through the touch-actionable regions (a focus ring is drawn over the region);
+  :class:`~src.fb.input.Select` fires the focused action, :class:`~src.fb.input.Back`
+  navigates back. A :class:`~src.fb.input.Key` from a typing keyboard drives the
+  same navigation (arrows/Enter/Esc), and in the terminal goes to the PTY.
 
 Actions: ``screen:<name>`` loads ``<screens_dir>/<name>.yaml`` (the previous
 screen goes on a history stack for ``esc``); anything else is handed to the
@@ -33,7 +35,18 @@ from src.fb import layout
 from src.fb.bindings import Provider, binding_keys, render_template
 from src.fb.colors import ColorStore, resolve_color
 from src.fb.compositor import Compositor
-from src.fb.input import ButtonPress, Event, InputReader, TouchTap, hit_test
+from src.fb.input import (
+    Back,
+    Event,
+    InputReader,
+    Key,
+    Nav,
+    Scroll,
+    Select,
+    TouchTap,
+    hit_test,
+    key_to_bytes,
+)
 from src.fb.loader import load_screen
 from src.fb.modal import Modal, build_modal, modal_box
 from src.fb.models import RegionDef, ScreenDef
@@ -258,16 +271,20 @@ class Runtime:
             cb(confirmed)
 
     def _handle_modal(self, event: Event) -> None:
-        """While a modal is open: taps hit its buttons, enter=confirm, esc=cancel."""
+        """While a modal is open: taps hit its buttons, Select=confirm, Back=cancel."""
         assert self.modal is not None
         if isinstance(event, TouchTap):
             region = hit_test(self.modal, event.x, event.y)
             if region is not None:
                 self.close_modal(region.touch["action"] == "modal:confirm")  # type: ignore[index]
-        elif isinstance(event, ButtonPress):
-            if event.key == "enter":
+        elif isinstance(event, Select):
+            self.close_modal(True)
+        elif isinstance(event, Back):
+            self.close_modal(False)
+        elif isinstance(event, Key):
+            if event.keysym == "enter":
                 self.close_modal(True)
-            elif event.key == "esc":
+            elif event.keysym == "esc":
                 self.close_modal(False)
 
     def tick(self, now: float | None = None) -> None:
@@ -387,7 +404,7 @@ class Runtime:
         self._render_page()
 
     def _handle_terminal(self, event: Event) -> None:
-        """While a terminal is up: Back tap / ``esc`` closes it (keys TBD)."""
+        """While a terminal is up: Back closes it; keys go to the PTY."""
         assert self.terminal is not None
         if isinstance(event, TouchTap):
             if self.terminal.frame is None:
@@ -395,8 +412,10 @@ class Runtime:
             region = hit_test(self.terminal.frame, event.x, event.y)
             if region is not None and (region.touch or {}).get("action") == "back":
                 self._close_terminal()
-        elif isinstance(event, ButtonPress) and event.key == "esc":
-            self._close_terminal()
+        elif isinstance(event, Back):
+            self._close_terminal()  # controller B / touch Back bar — NOT keyboard Esc
+        elif isinstance(event, Key):
+            self.terminal.send(key_to_bytes(event))  # everything (incl. Esc) → PTY
 
     def _confirm_power(self, what: str) -> None:
         """Open a confirm dialog for a power action (exec is wired in a later step)."""
@@ -421,16 +440,31 @@ class Runtime:
             region = hit_test(self.screen, event.x, event.y)
             if region is not None:
                 self.dispatch(region.touch["action"])  # type: ignore[index]  # hit_test checked
-        elif isinstance(event, ButtonPress):
-            if event.key == "up":
-                self._move_focus(-1)
-            elif event.key == "down":
-                self._move_focus(1)
-            elif event.key == "enter":
-                if self.focus is not None:
-                    self.dispatch(self.focusables[self.focus].touch["action"])  # type: ignore[index]
-            elif event.key == "esc":
-                self.back()
+        elif isinstance(event, Nav):
+            self._move_focus(-1 if event.direction in ("up", "left") else 1)
+        elif isinstance(event, Scroll):
+            self._move_focus(-1 if event.delta > 0 else 1)  # wheel up = previous
+        elif isinstance(event, Select):
+            self._activate_focused()
+        elif isinstance(event, Back):
+            self.back()
+        elif isinstance(event, Key):
+            self._handle_menu_key(event)
+
+    def _handle_menu_key(self, key: Key) -> None:
+        """A typing keyboard driving the menus: arrows move, Enter/Esc act."""
+        if key.keysym in ("up", "left"):
+            self._move_focus(-1)
+        elif key.keysym in ("down", "right"):
+            self._move_focus(1)
+        elif key.keysym == "enter":
+            self._activate_focused()
+        elif key.keysym == "esc":
+            self.back()
+
+    def _activate_focused(self) -> None:
+        if self.focus is not None:
+            self.dispatch(self.focusables[self.focus].touch["action"])  # type: ignore[index]
 
     def _move_focus(self, delta: int) -> None:
         if not self.focusables:

@@ -10,7 +10,7 @@ import pytest
 from src.fb import layout, terminal
 from src.fb.colors import resolve_color
 from src.fb.compositor import Compositor
-from src.fb.input import ButtonPress, TouchTap
+from src.fb.input import Back, TouchTap
 from src.fb.runtime import Runtime
 from src.fb.terminal import (
     PtySession,
@@ -190,7 +190,9 @@ def test_terminal_blits_are_full_width() -> None:
     grid_blits = [b for b in comp.fb.rect_blits if layout.STATUSBAR_H <= b[1] < layout.BOTTOMBAR_Y]
     assert grid_blits, "expected at least one dirty-row grid blit"
     for x, _y, w, _h in grid_blits:
-        assert x == 0 and w == layout.PANEL_W, f"non-stride grid blit {(x, w)} risks the fbtft wedge"
+        assert x == 0 and w == layout.PANEL_W, (
+            f"non-stride grid blit {(x, w)} risks the fbtft wedge"
+        )
     tc.close()
 
 
@@ -272,6 +274,6 @@ def test_back_tap_closes_terminal_and_restores_screen(runtime: Runtime) -> None:
 def test_esc_closes_terminal(runtime: Runtime) -> None:
     runtime.dispatch("run:net:sleeper")
     assert runtime.terminal is not None
-    runtime.handle(ButtonPress("esc"))
+    runtime.handle(Back())
     assert runtime.terminal is None
     assert runtime.screen.id == "host"

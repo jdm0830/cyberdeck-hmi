@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from src.fb.input import ButtonPress, TouchTap
+from src.fb.input import Back, Nav, Select, TouchTap
 from src.fb.runtime import Runtime
 
 SCREENS = Path(__file__).parent.parent / "screens"
@@ -65,7 +65,7 @@ def test_tap_navigates_and_esc_returns(runtime: Runtime) -> None:
     runtime.handle(TouchTap(200, 50))  # inside tile-explore (right column, top row)
     assert runtime.screen.id == "explore"
     assert runtime.fb.full_blits == 2
-    runtime.handle(ButtonPress("esc"))
+    runtime.handle(Back())
     assert runtime.screen.id == "menu"
     assert runtime.history == []
 
@@ -76,7 +76,7 @@ def test_tap_on_dead_space_does_nothing(runtime: Runtime) -> None:
 
 
 def test_esc_at_root_is_noop(runtime: Runtime) -> None:
-    runtime.handle(ButtonPress("esc"))
+    runtime.handle(Back())
     assert runtime.screen.id == "menu"
 
 
@@ -90,27 +90,27 @@ def test_focus_cycle_and_enter(runtime: Runtime) -> None:
     col1_x = layout.MARGIN + tile_w + layout.GAP
     welcome_rect = (layout.MARGIN, layout.ROOT_BODY_Y, tile_w, tile_h)  # top-left tile
     explore_rect = (col1_x, layout.ROOT_BODY_Y, tile_w, tile_h)  # top-right tile
-    runtime.handle(ButtonPress("down"))  # focus tile-welcome
+    runtime.handle(Nav("down"))  # focus tile-welcome
     assert runtime.focus == 0
     assert runtime.fb.rect_blits[-1] == welcome_rect
-    runtime.handle(ButtonPress("down"))  # focus tile-explore
+    runtime.handle(Nav("down"))  # focus tile-explore
     assert runtime.focus == 1
     # old region repainted (no ring) + new region repainted then ringed
     assert runtime.fb.rect_blits[-3:] == [welcome_rect, explore_rect, explore_rect]
-    runtime.handle(ButtonPress("enter"))
+    runtime.handle(Select())
     assert runtime.screen.id == "explore"
     assert runtime.focus is None  # focus resets on navigation
 
 
 def test_focus_wraps_and_up_starts_at_end(runtime: Runtime) -> None:
-    runtime.handle(ButtonPress("up"))
+    runtime.handle(Nav("up"))
     assert runtime.focus == len(runtime.focusables) - 1
-    runtime.handle(ButtonPress("down"))
+    runtime.handle(Nav("down"))
     assert runtime.focus == 0
 
 
 def test_enter_without_focus_is_noop(runtime: Runtime) -> None:
-    runtime.handle(ButtonPress("enter"))
+    runtime.handle(Select())
     assert runtime.screen.id == "menu"
 
 

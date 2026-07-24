@@ -21,7 +21,7 @@ import argparse
 from src.fb.colors import ColorStore
 from src.fb.compositor import Compositor
 from src.fb.framebuffer import FrameBuffer
-from src.fb.input import ButtonPress, InputReader, TouchTap, hit_test
+from src.fb.input import Back, InputReader, Key, TouchTap, hit_test, key_to_bytes
 from src.fb.terminal import TerminalController
 
 DEFAULT_CMD = (
@@ -49,9 +49,12 @@ def main(argv: list[str] | None = None) -> None:
     try:
         while closed_by is None:
             for event in reader.poll(timeout=0.05):
-                if isinstance(event, ButtonPress) and event.key == "esc":
-                    closed_by = "esc button"
+                if isinstance(event, Back):
+                    closed_by = "Back button"
                     break
+                if isinstance(event, Key):
+                    term.send(key_to_bytes(event))  # keyboard → PTY
+                    continue
                 if isinstance(event, TouchTap) and term.frame is not None:
                     region = hit_test(term.frame, event.x, event.y)
                     if region is not None and (region.touch or {}).get("action") == "back":

@@ -10,22 +10,41 @@ from typing import NamedTuple
 from src.fb.input import (
     ABS_X,
     ABS_Y,
+    BTN_LEFT,
     BTN_TOUCH,
     BUTTONS_NAME,
     DEFAULT_CAL_DATA,
     EV_ABS,
     EV_KEY,
+    EV_REL,
     EV_SYN,
+    KEY_A,
     KEY_DOWN,
     KEY_ENTER,
     KEY_ESC,
+    KEY_F1,
+    KEY_F3,
+    KEY_LEFTCTRL,
+    KEY_LEFTSHIFT,
+    KEY_SPACE,
     KEY_UP,
+    REL_WHEEL,
+    REL_X,
+    REL_Y,
     SYN_REPORT,
     TOUCH_NAME,
-    ButtonPress,
+    Back,
     InputReader,
+    Key,
+    Nav,
+    Pointer,
+    Scroll,
+    Select,
+    Soft,
     TouchTap,
+    classify,
     hit_test,
+    key_to_bytes,
     load_cal,
     open_devices,
     raw_to_pixel,
@@ -202,40 +221,155 @@ def test_two_taps_in_one_poll() -> None:
     reader.close()
 
 
-# --- buttons -------------------------------------------------------------------
+# --- controller intents --------------------------------------------------------
 
 
-def test_button_keycodes_map_to_events() -> None:
+def test_controller_keycodes_map_to_intents() -> None:
     dev = FakeDevice(BUTTONS_NAME)
-    reader = InputReader(buttons=dev)
+    reader = InputReader(controller=dev)
     dev.push(
         Ev(EV_KEY, KEY_UP, 1),
         Ev(EV_SYN, SYN_REPORT, 0),
         Ev(EV_KEY, KEY_DOWN, 1),
         Ev(EV_KEY, KEY_ENTER, 1),
         Ev(EV_KEY, KEY_ESC, 1),
+        Ev(EV_KEY, KEY_F1, 1),
+        Ev(EV_KEY, KEY_F3, 1),
         Ev(EV_SYN, SYN_REPORT, 0),
     )
     assert reader.poll(0) == [
-        ButtonPress("up"),
-        ButtonPress("down"),
-        ButtonPress("enter"),
-        ButtonPress("esc"),
+        Nav("up"),
+        Nav("down"),
+        Select(),
+        Back(),
+        Soft(0),
+        Soft(2),
     ]
     reader.close()
 
 
-def test_button_release_repeat_and_unknown_codes_ignored() -> None:
+def test_controller_release_repeat_and_unknown_codes_ignored() -> None:
     dev = FakeDevice(BUTTONS_NAME)
-    reader = InputReader(buttons=dev)
+    reader = InputReader(controller=dev)
     dev.push(
         Ev(EV_KEY, KEY_UP, 0),  # release
         Ev(EV_KEY, KEY_UP, 2),  # autorepeat
-        Ev(EV_KEY, 30, 1),  # KEY_A — unmapped
+        Ev(EV_KEY, 200, 1),  # unmapped code
         Ev(EV_SYN, SYN_REPORT, 0),
     )
     assert reader.poll(0) == []
     reader.close()
+
+
+def test_controller_custom_keymap() -> None:
+    dev = FakeDevice(BUTTONS_NAME)
+    reader = InputReader(controller=dev, keymap={KEY_ENTER: ("back",)})
+    dev.push(Ev(EV_KEY, KEY_ENTER, 1))
+    assert reader.poll(0) == [Back()]
+    reader.close()
+
+
+# --- keyboard ------------------------------------------------------------------
+
+
+def test_keyboard_printable_and_shift() -> None:
+    dev = FakeDevice("USB Keyboard")
+    reader = InputReader(keyboards=[dev])
+    dev.push(
+        Ev(EV_KEY, KEY_A, 1),  # 'a'
+        Ev(EV_KEY, KEY_LEFTSHIFT, 1),
+        Ev(EV_KEY, KEY_A, 1),  # 'A'
+        Ev(EV_KEY, KEY_LEFTSHIFT, 0),
+        Ev(EV_KEY, KEY_SPACE, 1),  # ' '
+    )
+    out = reader.poll(0)
+    assert out == [Key("a", "a"), Key("a", "A", shift=True), Key("space", " ")]
+    reader.close()
+
+
+def test_keyboard_named_and_ctrl() -> None:
+    dev = FakeDevice("USB Keyboard")
+    reader = InputReader(keyboards=[dev])
+    dev.push(
+        Ev(EV_KEY, KEY_ENTER, 1),
+        Ev(EV_KEY, KEY_UP, 1),
+        Ev(EV_KEY, KEY_LEFTCTRL, 1),
+        Ev(EV_KEY, KEY_A, 1),  # ctrl held
+    )
+    out = reader.poll(0)
+    assert out == [Key("enter", ""), Key("up", ""), Key("a", "a", ctrl=True)]
+    reader.close()
+
+
+def test_keyboard_autorepeat_kept_release_ignored() -> None:
+    dev = FakeDevice("USB Keyboard")
+    reader = InputReader(keyboards=[dev])
+    dev.push(
+        Ev(EV_KEY, KEY_A, 2),  # autorepeat → kept
+        Ev(EV_KEY, KEY_A, 0),  # release → ignored
+    )
+    assert reader.poll(0) == [Key("a", "a")]
+    reader.close()
+
+
+def test_key_to_bytes() -> None:
+    assert key_to_bytes(Key("a", "a")) == b"a"
+    assert key_to_bytes(Key("a", "A", shift=True)) == b"A"
+    assert key_to_bytes(Key("enter", "")) == b"\r"
+    assert key_to_bytes(Key("esc", "")) == b"\x1b"
+    assert key_to_bytes(Key("up", "")) == b"\x1b[A"
+    assert key_to_bytes(Key("backspace", "")) == b"\x7f"
+    assert key_to_bytes(Key("c", "c", ctrl=True)) == b"\x03"  # Ctrl-C
+    assert key_to_bytes(Key("a", "a", alt=True)) == b"\x1ba"
+
+
+# --- pointer (joystick-as-mouse / real mouse) ----------------------------------
+
+
+def test_pointer_nav_thresholds_motion() -> None:
+    dev = FakeDevice("cyberdeck-pointer")
+    reader = InputReader(pointers=[dev], nav_step=10)
+    dev.push(Ev(EV_REL, REL_X, 25), Ev(EV_SYN, SYN_REPORT, 0))  # +25 → two right steps
+    assert reader.poll(0) == [Nav("right"), Nav("right")]
+    dev.push(Ev(EV_REL, REL_Y, -12), Ev(EV_SYN, SYN_REPORT, 0))  # up
+    assert reader.poll(0) == [Nav("up")]
+    reader.close()
+
+
+def test_pointer_mode_emits_pointer_and_wheel_scrolls() -> None:
+    dev = FakeDevice("cyberdeck-pointer")
+    reader = InputReader(pointers=[dev], pointer_mode=True)
+    dev.push(Ev(EV_REL, REL_X, 5), Ev(EV_REL, REL_Y, -3), Ev(EV_REL, REL_WHEEL, 1))
+    assert reader.poll(0) == [Scroll(1), Pointer(5, -3)]
+    reader.close()
+
+
+def test_pointer_click_is_select() -> None:
+    dev = FakeDevice("cyberdeck-pointer")
+    reader = InputReader(pointers=[dev])
+    dev.push(Ev(EV_KEY, BTN_LEFT, 1))
+    assert reader.poll(0) == [Select()]
+    reader.close()
+
+
+# --- classification ------------------------------------------------------------
+
+
+class CapDevice(FakeDevice):
+    def __init__(self, name: str, caps: dict) -> None:
+        super().__init__(name)
+        self._caps = caps
+
+    def capabilities(self) -> dict:
+        return self._caps
+
+
+def test_classify_by_name_and_capability() -> None:
+    assert classify(CapDevice(BUTTONS_NAME, {})) == "controller"
+    assert classify(CapDevice("ADS7846", {EV_ABS: [ABS_X], EV_KEY: [BTN_TOUCH]})) == "touch"
+    assert classify(CapDevice("Logitech Mouse", {EV_REL: [REL_X]})) == "pointer"
+    assert classify(CapDevice("USB Keyboard", {EV_KEY: [KEY_A, KEY_ENTER]})) == "keyboard"
+    assert classify(CapDevice("axp-pek", {EV_KEY: [116]})) is None  # a lone power key
 
 
 # --- device selection + degradation ---------------------------------------------
@@ -259,12 +393,12 @@ def test_open_devices_tolerates_absent_devices() -> None:
     buttons.close()
 
 
-def test_buttons_only_reader_works() -> None:
+def test_controller_only_reader_works() -> None:
     dev = FakeDevice(BUTTONS_NAME)
-    reader = InputReader(buttons=dev)
+    reader = InputReader(controller=dev)
     assert not reader.has_touch and reader.has_buttons
     dev.push(Ev(EV_KEY, KEY_ENTER, 1))
-    assert reader.poll(0) == [ButtonPress("enter")]
+    assert reader.poll(0) == [Select()]
     reader.close()
 
 
@@ -286,7 +420,7 @@ def test_no_devices_polls_empty() -> None:
 
 def test_poll_with_nothing_pending_returns_empty() -> None:
     dev = FakeDevice(BUTTONS_NAME)
-    reader = InputReader(buttons=dev)
+    reader = InputReader(controller=dev)
     assert reader.poll(0) == []
     reader.close()
 
