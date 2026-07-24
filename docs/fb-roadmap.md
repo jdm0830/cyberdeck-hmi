@@ -19,12 +19,15 @@ from the boot path (Textual kept present-but-disabled as documented fallback).
 | Screens + pagination + icons + live status bar (Phase 4a–4d) | ✅ done, on glass |
 | **Terminal** (PTY + pyte VT, framed by Back) | ✅ renders, full ANSI colour, 45×12, **crash fixed**, touch works |
 | **Touch calibration** (`fb_touch_calibrate.py`) | ✅ built + calibrated on glass |
-| **Input architecture** (unified library, UART reporter → daemon → intents) | 📐 designed (`fb-input.md`), not built |
-| Stubbed actions (power exec, controls toggles) | ⛔ still logged-only |
+| **Input — host intent library** (A1: touch/controller/keyboard/pointer → intents) | ✅ built + tested (`src/fb/input.py`); keyboard→PTY (B1) wired |
+| **Input — daemon + firmware** (A2/A3: serial protocol v2, uinput kbd+mouse) | ✅ code done in `a7s-cyberdeck/input/` (uncommitted); **deploy pending** (laptop flash + daemon swap, jointly) |
+| **Deck actions** (C: power exec, net modes, soft-keys) | ✅ wired behind confirms (`deck_actions.py`) |
+| CONTROLS screen + Settings sub-screens (set:*) | ⛔ empty placeholders — content build (→ Track D) |
 | Phase 5 cutover (`fb-hmi.service`, retire fbterm) | ⛔ not started |
 
-Committed + pushed to PR #2: terminal + calibration (`fbecf30`, `3f7e417`).
-Uncommitted: `docs/fb-input.md`, `docs/fb-roadmap.md`.
+Pushed to PR #2: terminal + calibration (`fbecf30`, `3f7e417`), input docs
+(`87c704c`), A1 intent library (`fc90e02`), deck actions C (`0e61776`).
+a7s A2/A3 firmware/daemon: uncommitted (local-only repo, deploy-gated).
 
 ## Remaining tracks
 
