@@ -1,0 +1,252 @@
+# CyberDeck fb HMI — on-glass touch calibration
+
+"""Guided touch calibration that renders its targets on ``/dev/fb0``.
+
+The deck's fb HMI owns the framebuffer directly, so the terminal-text
+calibration in ``cyberdeck_touchd.py`` can't prompt the user — there is no
+console to print to. This tool draws a crosshair target at four **known** inset
+pixel positions, one at a time, collects the raw ADC sample for each tap, and
+fits the exact model :func:`src.fb.input.raw_to_pixel` consumes
+(``swap_xy`` / ``invert_x`` / ``invert_y`` / ``x_min`` … ``y_max``). Because the
+targets sit at known pixels (not assumed to be the panel's physical corners),
+the fit *extrapolates* correctly to the screen edges instead of compressing the
+usable range.
+
+It writes ``/etc/cyberdeck/touch-cal.json`` (backing up any existing file) and
+then drops into a live verify mode: each tap paints a dot where the new
+calibration maps it, so you can confirm before walking away. ``esc`` (deck
+button) finishes verify / aborts.
+
+Usage on the deck (fb HMI / fbterm down, fbcon unbound — see
+``docs/fb-hmi-terminal.md``)::
+
+    ./.venv/bin/python -m deploy.fb_touch_calibrate
+    ./.venv/bin/python -m deploy.fb_touch_calibrate --inset 28
+
+The pure fit helpers (:func:`fit_axis`, :func:`solve_cal`) have no device or
+framebuffer dependency and are unit-tested against ``raw_to_pixel``.
+"""
+
+from __future__ import annotations
+
+import argparse
+
+# Corner order the user is prompted through; also the order solve_cal expects.
+CORNERS = ("TOP-LEFT", "TOP-RIGHT", "BOTTOM-RIGHT", "BOTTOM-LEFT")
+
+
+# ── pure calibration math (unit-tested, no I/O) ──────────────────────────────
+
+
+def fit_axis(raw_a: float, px_a: int, raw_b: float, px_b: int, size: int) -> tuple[int, int, bool]:
+    """Fit one axis of the ``raw_to_pixel`` model from two (raw, pixel) points.
+
+    Returns ``(lo, hi, invert)`` where ``lo``/``hi`` are the raw values that map
+    to pixel 0 and pixel ``size`` (the ``x_min``/``x_max`` span), and ``invert``
+    is set when raw *decreases* as the pixel coordinate increases. Solved by
+    extending the line through the two calibration taps out to both screen
+    edges, so inset targets still yield an edge-to-edge mapping.
+    """
+    if px_b == px_a or raw_b == raw_a:  # degenerate input — avoid divide-by-zero
+        return int(round(raw_a)), int(round(raw_a)) + 1, False
+    slope = (raw_b - raw_a) / (px_b - px_a)  # raw units per pixel
+    raw_at_0 = raw_a - px_a * slope
+    raw_at_size = raw_a + (size - px_a) * slope
+    invert = raw_at_0 > raw_at_size
+    lo, hi = sorted((raw_at_0, raw_at_size))
+    return int(round(lo)), int(round(hi)), invert
+
+
+def solve_cal(
+    samples: list[tuple[int, int]], size: tuple[int, int], inset: int
+) -> dict[str, object]:
+    """Build a calibration dict from four corner samples (TL, TR, BR, BL).
+
+    ``samples`` are raw ``(x, y)`` averages in the :data:`CORNERS` order.
+    ``size`` is ``(width, height)`` in pixels; ``inset`` is how far each target
+    sits from the panel edge. The horizontal/vertical raw source is chosen by
+    whichever raw axis actually tracks that screen direction (so a 90°-rotated
+    panel is detected as ``swap_xy``).
+    """
+    if len(samples) != 4:
+        raise ValueError(f"need 4 corner samples, got {len(samples)}")
+    tl, tr, br, bl = samples
+    width, height = size
+    # Does raw-X or raw-Y move as the tap goes left→right? The bigger delta wins.
+    dx_horiz = abs((tr[0] + br[0]) - (tl[0] + bl[0]))
+    dy_horiz = abs((tr[1] + br[1]) - (tl[1] + bl[1]))
+    swap_xy = dy_horiz > dx_horiz
+    h = 1 if swap_xy else 0  # raw index that drives columns
+    v = 0 if swap_xy else 1  # raw index that drives rows
+    raw_left = (tl[h] + bl[h]) / 2
+    raw_right = (tr[h] + br[h]) / 2
+    raw_top = (tl[v] + tr[v]) / 2
+    raw_bottom = (br[v] + bl[v]) / 2
+    x_min, x_max, invert_x = fit_axis(raw_left, inset, raw_right, width - 1 - inset, width - 1)
+    y_min, y_max, invert_y = fit_axis(raw_top, inset, raw_bottom, height - 1 - inset, height - 1)
+    return {
+        "swap_xy": swap_xy,
+        "invert_x": invert_x,
+        "invert_y": invert_y,
+        "x_min": x_min,
+        "x_max": x_max,
+        "y_min": y_min,
+        "y_max": y_max,
+    }
+
+
+# ── on-glass driver (deck only: needs /dev/fb0 + evdev) ──────────────────────
+
+
+def _draw_target(fb, canvas, font, px: int, py: int, prompt: str) -> None:  # noqa: ANN001
+    """Paint a crosshair + ring target at (px, py) with a prompt, and blit."""
+    from src.fb.colors import resolve_color
+
+    w, h = fb.width, fb.height
+    bg = resolve_color("bg")
+    accent = resolve_color("accent")
+    muted = resolve_color("muted")
+    text = resolve_color("text")
+    canvas.fill_rect(0, 0, w, h, bg)
+    draw = canvas.draw
+    # thin full-length crosshair so the eye is led straight to the target
+    draw.line((0, py, w, py), fill=muted, width=1)
+    draw.line((px, 0, px, h), fill=muted, width=1)
+    r = 16
+    draw.ellipse((px - r, py - r, px + r, py + r), outline=accent, width=3)
+    draw.ellipse((px - 3, py - 3, px + 3, py + 3), fill=accent)
+    # prompt, centred, kept clear of the target
+    bb = draw.textbbox((0, 0), prompt, font=font)
+    tx = (w - (bb[2] - bb[0])) // 2
+    ty = h // 2 - 8 if py > h // 2 else h // 2
+    draw.text((tx, ty), prompt, font=font, fill=text)
+    fb.blit_full(canvas.to_rgb565())
+
+
+def _collect_tap(touch, buttons=None) -> tuple[int, int] | None:  # noqa: ANN001
+    """Block until one press+release; return the averaged raw (x, y).
+
+    Returns ``None`` if ``esc`` is pressed on the buttons device (abort).
+    """
+    import selectors
+
+    from evdev import ecodes
+
+    sel = selectors.DefaultSelector()
+    sel.register(touch.fd, selectors.EVENT_READ, "touch")
+    if buttons is not None:
+        sel.register(buttons.fd, selectors.EVENT_READ, "buttons")
+    xs: list[int] = []
+    ys: list[int] = []
+    rx = ry = 0
+    touching = False
+    while True:
+        for key, _ in sel.select():
+            dev = touch if key.data == "touch" else buttons
+            for ev in dev.read():
+                if key.data == "buttons":
+                    if ev.type == ecodes.EV_KEY and ev.code == ecodes.KEY_ESC and ev.value == 1:
+                        return None
+                    continue
+                if ev.type == ecodes.EV_ABS and ev.code == ecodes.ABS_X:
+                    rx = ev.value
+                elif ev.type == ecodes.EV_ABS and ev.code == ecodes.ABS_Y:
+                    ry = ev.value
+                elif ev.type == ecodes.EV_KEY and ev.code == ecodes.BTN_TOUCH:
+                    touching = ev.value == 1
+                elif ev.type == ecodes.EV_SYN and ev.code == ecodes.SYN_REPORT:
+                    if touching:
+                        xs.append(rx)
+                        ys.append(ry)
+                    elif xs and ys:
+                        return sum(xs) // len(xs), sum(ys) // len(ys)
+
+
+def _targets(width: int, height: int, inset: int) -> list[tuple[int, int]]:
+    """Target pixel positions in CORNERS order (TL, TR, BR, BL)."""
+    return [
+        (inset, inset),
+        (width - 1 - inset, inset),
+        (width - 1 - inset, height - 1 - inset),
+        (inset, height - 1 - inset),
+    ]
+
+
+def _backup_and_write(cal: dict, cal_path: str) -> None:
+    import json
+    import os
+    import shutil
+
+    os.makedirs(os.path.dirname(cal_path) or ".", exist_ok=True)
+    if os.path.exists(cal_path):
+        shutil.copy2(cal_path, cal_path + ".bak")
+    with open(cal_path, "w") as fh:
+        json.dump(cal, fh, indent=2)
+        fh.write("\n")
+
+
+def _verify(fb, canvas, font, touch, buttons, cal) -> None:  # noqa: ANN001
+    """Live check: each tap paints a dot where the new cal maps it; esc ends."""
+    from src.fb.colors import resolve_color
+    from src.fb.input import raw_to_pixel
+
+    bg, accent, text = resolve_color("bg"), resolve_color("accent"), resolve_color("text")
+    canvas.fill_rect(0, 0, fb.width, fb.height, bg)
+    msg = "VERIFY - tap around; esc to finish"
+    canvas.draw.text((10, 6), msg, font=font, fill=text)
+    fb.blit_full(canvas.to_rgb565())
+    while True:
+        raw = _collect_tap(touch, buttons)
+        if raw is None:
+            return
+        px, py = raw_to_pixel(raw[0], raw[1], cal, fb.width, fb.height)
+        canvas.draw.ellipse((px - 5, py - 5, px + 5, py + 5), fill=accent)
+        fb.blit_full(canvas.to_rgb565())
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="fb HMI on-glass touch calibration")
+    parser.add_argument("--cal", default="/etc/cyberdeck/touch-cal.json", help="output cal file")
+    parser.add_argument("--inset", type=int, default=28, help="target inset from the edge (px)")
+    parser.add_argument("--no-verify", action="store_true", help="skip the live verify pass")
+    args = parser.parse_args(argv)
+
+    from src.fb.canvas import Canvas
+    from src.fb.compositor import _load_font
+    from src.fb.framebuffer import FrameBuffer
+    from src.fb.input import open_devices
+
+    fb = FrameBuffer()
+    touch, buttons = open_devices()
+    if touch is None:
+        print("no touchscreen found (ADS7846) — cannot calibrate", flush=True)
+        fb.close()
+        return 2
+    canvas = Canvas(fb.width, fb.height)
+    font = _load_font(15)
+    try:
+        samples: list[tuple[int, int]] = []
+        for (px, py), name in zip(_targets(fb.width, fb.height, args.inset), CORNERS, strict=True):
+            _draw_target(fb, canvas, font, px, py, f"Tap the target: {name}")
+            raw = _collect_tap(touch, buttons)
+            if raw is None:
+                print("aborted", flush=True)
+                return 1
+            print(f"{name}: raw={raw}", flush=True)
+            samples.append(raw)
+        cal = solve_cal(samples, (fb.width, fb.height), args.inset)
+        _backup_and_write(cal, args.cal)
+        print(f"wrote {args.cal}: {cal}", flush=True)
+        if not args.no_verify:
+            _verify(fb, canvas, font, touch, buttons, cal)
+        return 0
+    finally:
+        if touch is not None:
+            touch.close()
+        if buttons is not None:
+            buttons.close()
+        fb.close()
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
