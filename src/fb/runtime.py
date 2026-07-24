@@ -43,6 +43,7 @@ from src.fb.input import (
     Nav,
     Scroll,
     Select,
+    Soft,
     TouchTap,
     hit_test,
     key_to_bytes,
@@ -105,6 +106,8 @@ class Runtime:
         tool_source: Callable[[str, str], dict] | None = None,
         screen_source: Callable[[str], dict | None] | None = None,
         command_source: Callable[[str, str], tuple[str, str] | None] | None = None,
+        power_exec: Callable[[str], None] | None = None,
+        net_exec: Callable[[str], None] | None = None,
     ) -> None:
         self.fb = fb
         self.reader = reader
@@ -120,6 +123,8 @@ class Runtime:
         self.tool_source = tool_source
         self.screen_source = screen_source
         self.command_source = command_source
+        self.power_exec = power_exec
+        self.net_exec = net_exec
         self.terminal = None  # active TerminalController while a tool is running
         self.source: ScreenDef | None = None  # as loaded (grid + items intact)
         self.screen: ScreenDef | None = None  # expanded for the current page
@@ -355,6 +360,8 @@ class Runtime:
             self._open_terminal(cat_id, tool_id)
         elif action.startswith("pow:"):
             self._confirm_power(action.split(":", 1)[1])
+        elif action.startswith("net:"):
+            self._confirm_net(action.split(":", 1)[1])
         elif action.startswith("clip:"):
             self._show_clip_entry(int(action.split(":", 1)[1]))
         elif self.on_action is not None:
@@ -418,12 +425,35 @@ class Runtime:
             self.terminal.send(key_to_bytes(event))  # everything (incl. Esc) → PTY
 
     def _confirm_power(self, what: str) -> None:
-        """Open a confirm dialog for a power action (exec is wired in a later step)."""
+        """Confirm a power action, then run it via the injected ``power_exec``."""
         label = "Power Off" if what == "poweroff" else what.capitalize()
         self.open_modal(
             Modal(title=label, message=f"{label} the deck now?", confirm_label=label),
-            on_result=lambda ok: logger.info("power %s confirmed=%s (exec pending)", what, ok),
+            on_result=lambda ok: self._run_power(what) if ok else None,
         )
+
+    def _run_power(self, what: str) -> None:
+        if self.power_exec is None:
+            logger.info("power %s ignored — no power_exec wired", what)
+            return
+        self.power_exec(what)
+
+    _NET_LABELS = {"hotspot": "Hotspot", "share": "Share", "bridge": "Bridge", "stop": "Stop"}
+
+    def _confirm_net(self, mode: str) -> None:
+        """Confirm a net-mode switch (it can drop the link), then run it."""
+        label = self._NET_LABELS.get(mode, mode.capitalize())
+        msg = "Stop network mode?" if mode == "stop" else f"Switch to {label}? (may drop the link)"
+        self.open_modal(
+            Modal(title=label, message=msg, confirm_label=label),
+            on_result=lambda ok: self._run_net(mode) if ok else None,
+        )
+
+    def _run_net(self, mode: str) -> None:
+        if self.net_exec is None:
+            logger.info("net %s ignored — no net_exec wired", mode)
+            return
+        self.net_exec(mode)
 
     # --- input ------------------------------------------------------------------
 
@@ -448,8 +478,21 @@ class Runtime:
             self._activate_focused()
         elif isinstance(event, Back):
             self.back()
+        elif isinstance(event, Soft):
+            self._handle_soft(event.index)
         elif isinstance(event, Key):
             self._handle_menu_key(event)
+
+    def _handle_soft(self, index: int) -> None:
+        """Context soft-keys under the screen. Soft 0 = Back; 1-3 are per-screen.
+
+        The others dispatch ``soft:<i>`` so a screen (via ``on_action``) can bind
+        context actions later; unbound, they no-op instead of crashing.
+        """
+        if index == 0:
+            self.back()
+        else:
+            self.dispatch(f"soft:{index}")
 
     def _handle_menu_key(self, key: Key) -> None:
         """A typing keyboard driving the menus: arrows move, Enter/Esc act."""
@@ -523,6 +566,7 @@ def main(argv: list[str] | None = None) -> None:
         "fb %dx%d, touch=%s buttons=%s", fb.width, fb.height, reader.has_touch, reader.has_buttons
     )
     from src.fb.catalog import category_screen, tool_command, tool_screen
+    from src.fb.deck_actions import net_exec, power_exec
     from src.fb.panels import screen_source
     from src.fb.providers import default_providers
 
@@ -536,6 +580,8 @@ def main(argv: list[str] | None = None) -> None:
         tool_source=tool_screen,
         screen_source=screen_source,
         command_source=tool_command,
+        power_exec=power_exec,
+        net_exec=net_exec,
     )
     runtime.show(entry, push=False)
     try:

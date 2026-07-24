@@ -48,6 +48,62 @@ def runtime() -> Runtime:
     return rt
 
 
+def _action_runtime() -> tuple[Runtime, list, list]:
+    """A runtime with capturing power/net execs, parked on the menu."""
+    power: list = []
+    net: list = []
+    rt = Runtime(
+        FakeFB(),
+        FakeReader(),
+        screens_dir=SCREENS,
+        power_exec=power.append,
+        net_exec=net.append,
+    )
+    rt.show(SCREENS / "menu.yaml", push=False)
+    return rt, power, net
+
+
+def test_power_confirm_runs_exec() -> None:
+    rt, power, _ = _action_runtime()
+    rt.dispatch("pow:reboot")
+    assert rt.modal is not None  # a confirm dialog opened
+    rt.close_modal(True)  # confirm
+    assert power == ["reboot"]
+
+
+def test_power_cancel_does_not_exec() -> None:
+    rt, power, _ = _action_runtime()
+    rt.dispatch("pow:poweroff")
+    rt.close_modal(False)  # cancel
+    assert power == []
+
+
+def test_net_confirm_runs_exec() -> None:
+    rt, _, net = _action_runtime()
+    rt.dispatch("net:hotspot")
+    assert rt.modal is not None
+    rt.close_modal(True)
+    assert net == ["hotspot"]
+
+
+def test_soft_zero_is_back() -> None:
+    from src.fb.input import Soft, TouchTap
+
+    rt, _, _ = _action_runtime()
+    rt.handle(TouchTap(200, 50))  # into tile-explore
+    assert rt.screen.id == "explore"
+    rt.handle(Soft(0))  # leftmost context button = Back
+    assert rt.screen.id == "menu"
+
+
+def test_soft_nonzero_dispatches_without_crash() -> None:
+    from src.fb.input import Soft
+
+    rt, _, _ = _action_runtime()
+    rt.handle(Soft(2))  # unbound context key → soft:2 → on_action (None) → no crash
+    assert rt.screen.id == "menu"
+
+
 def test_show_renders_full_frame(runtime: Runtime) -> None:
     assert runtime.screen is not None and runtime.screen.id == "menu"
     assert runtime.fb.full_blits == 1
