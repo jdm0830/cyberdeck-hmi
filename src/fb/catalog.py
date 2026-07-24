@@ -1,0 +1,172 @@
+# CyberDeck framebuffer HMI — dynamic Explore category screens
+
+"""Build paginated tool-list screens from the toolkit data, on demand.
+
+The Explore grid lists tool *categories*; tapping one fires ``cat:<id>``. The
+category's tools aren't hand-authored YAML — they come from
+:func:`src.toolkit.build_explore` (the same source the Textual UI uses). This
+module turns one category into a screen *dict* in exactly the shape the loader
+expects (``chrome`` + a paginated ``grid`` + ``items``), so the runtime can show
+it through the normal expand/render path with zero special cases.
+
+Tapping a tool tile fires ``tool:<cat>:<id>``, which :func:`tool_screen` turns
+into a detail screen (command + install status + RUN). Actually *launching* a
+tool needs the interactive-tty handoff the Textual side has (RUN emits
+``run:<cat>:<tool>`` for the host to wire later) — this gives the real tool
+inventory, browsable and drillable, on glass.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+
+def _categories() -> dict[str, Any]:
+    from src.toolkit import build_explore
+
+    return {cat.id: cat for cat in build_explore()}
+
+
+def category_ids() -> list[str]:
+    """Every Explore category id, in toolkit order (for the Explore grid)."""
+    return list(_categories())
+
+
+def category_screen(cat_id: str) -> dict[str, Any]:
+    """A screen dict for *cat_id*'s tools — nav chrome + a paginated grid.
+
+    Unknown ids yield a titled empty screen rather than raising, so a stale
+    action degrades to a back-able placeholder instead of crashing the loop.
+    """
+    cat = _categories().get(cat_id)
+    if cat is None:
+        return {
+            "id": f"cat-{cat_id}",
+            "background": "bg",
+            "chrome": {"kind": "standard", "title": cat_id.upper(), "accent": "accent"},
+            "regions": [
+                {
+                    "id": "content",
+                    "rect": ["BODY_X", "BODY_Y", "BODY_W", "BODY_H"],
+                    "fill": "surface",
+                }
+            ],
+        }
+    items = [
+        {"id": tool.id, "label": tool.label, "action": f"tool:{cat_id}:{tool.id}"}
+        for tool in (cat.items or [])
+    ]
+    return {
+        "id": f"cat-{cat_id}",
+        "background": "bg",
+        "chrome": {"kind": "nav", "title": str(cat.label).upper(), "accent": "accent"},
+        "regions": [
+            {
+                "id": "grid",
+                "rect": ["BODY_X", "BODY_Y", "BODY_W", "BODY_H"],
+                "grid": {
+                    "columns": 2,
+                    "rows": 3,
+                    "gap": "GAP",
+                    "tile_fill": "surface",
+                    "tile_color": "text",
+                    "text_size": 12,
+                },
+            }
+        ],
+        "items": items,
+    }
+
+
+def _find_tool(cat_id: str, tool_id: str) -> Any | None:
+    cat = _categories().get(cat_id)
+    if cat is None:
+        return None
+    return next((t for t in (cat.items or []) if t.id == tool_id), None)
+
+
+def _clean_command(exec_: str) -> str:
+    """Unwrap a ``bash -c "…"`` capture command to the bare command line."""
+    text = (exec_ or "").strip()
+    if text.startswith("bash -c "):
+        inner = text[len("bash -c ") :].strip()
+        if len(inner) >= 2 and inner[0] in "\"'" and inner[-1] == inner[0]:
+            return inner[1:-1]
+    return text
+
+
+def tool_screen(cat_id: str, tool_id: str) -> dict[str, Any]:
+    """A tool-detail screen: the command it runs, whether it's installed, RUN.
+
+    The deepest drill level (menu → explore → category → tool). RUN fires
+    ``run:<cat>:<tool>`` for the host to handle (interactive-tty launch is a
+    later piece); the screen itself is real — command text and live install
+    status straight from the toolkit + PATH.
+    """
+    from src.fb import layout
+    from src.utils.paths import is_command_available
+
+    tool = _find_tool(cat_id, tool_id)
+    if tool is None:
+        return {
+            "id": f"tool-{tool_id}",
+            "background": "bg",
+            "chrome": {"kind": "standard", "title": tool_id.upper(), "accent": "accent"},
+            "regions": [
+                {
+                    "id": "content",
+                    "rect": ["BODY_X", "BODY_Y", "BODY_W", "BODY_H"],
+                    "fill": "surface",
+                }
+            ],
+        }
+
+    command = _clean_command(getattr(tool, "exec", "") or "")
+    installed = is_command_available(getattr(tool, "exec", "") or "")
+    status = "Installed ✓" if installed else "Not installed — needs ·get"
+    status_color = "accent" if installed else "accent2"
+    x, w = layout.BODY_X + 6, layout.BODY_W - 12
+    run_h = 46
+    return {
+        "id": f"tool-{tool_id}",
+        "background": "bg",
+        "chrome": {"kind": "standard", "title": str(tool.label), "accent": "accent"},
+        "regions": [
+            {
+                "id": "content",
+                "rect": [layout.BODY_X, layout.BODY_Y, layout.BODY_W, layout.BODY_H],
+                "fill": "surface",
+            },
+            {
+                "id": "cmd-label",
+                "rect": [x, layout.BODY_Y + 8, w, 12],
+                "z": 1,
+                "text": {"value": "COMMAND", "color": "muted", "size": 9, "align": "left"},
+            },
+            {
+                "id": "cmd",
+                "rect": [x, layout.BODY_Y + 22, w, 20],
+                "z": 1,
+                "text": {
+                    "value": command or "(none)",
+                    "color": "text",
+                    "size": 12,
+                    "align": "left",
+                },
+            },
+            {
+                "id": "status",
+                "rect": [x, layout.BODY_Y + 52, w, 16],
+                "z": 1,
+                "text": {"value": status, "color": status_color, "size": 12, "align": "left"},
+            },
+            {
+                "id": "btn-run",
+                "rect": [x, layout.BOTTOMBAR_Y - run_h - 6, w, run_h],
+                "z": 2,
+                "fill": "accent",
+                "text": {"value": "RUN", "color": "bg", "size": 18, "align": "center"},
+                "touch": {"action": f"run:{cat_id}:{tool_id}"},
+            },
+        ],
+    }

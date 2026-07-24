@@ -1,18 +1,19 @@
-# CyberDeck fb HMI — placeholder "settings" screen (Phase 3 nav target).
+# CyberDeck fb HMI — Settings. Paginated grid of the TUI settings items with
+# their icons. Actions fire set:<x> (stubbed until each detail screen is built).
+# Nav chrome (8 items over 2 pages). Geometry from tokens.
 id: settings
-size: [320, 240]
 background: bg
+chrome: { kind: nav, title: "SETTINGS", accent: accent }
 regions:
-  - id: statusbar
-    rect: [0, 0, 320, 20]
-    z: 10
-    fill: surface
-  - id: banner
-    anchor: { below: statusbar, left: 8, w: 304, h: 140 }
-    z: 1
-    fill: border
-  - id: btn-back
-    rect: [8, 176, 304, 56]
-    z: 1
-    fill: muted
-    touch: { action: "screen:menu" }
+  - id: grid
+    rect: [BODY_X, BODY_Y, BODY_W, BODY_H]
+    grid: { columns: GRID_COLS, rows: GRID_ROWS, gap: GAP, tile_fill: surface, tile_color: text, text_size: 13 }
+items:
+  - { id: sysinfo, label: "▦ System Info", action: "set:sysinfo" }
+  - { id: display, label: "☀ Display", action: "set:display" }
+  - { id: clock, label: "◷ Clock", action: "set:clock" }
+  - { id: theme, label: "◈ Theme", action: "set:theme" }
+  - { id: vpn, label: "⌘ VPN", action: "set:vpn" }
+  - { id: jobs, label: "⚒ Jobs", action: "set:jobs" }
+  - { id: saver, label: "☂ Screensaver", action: "set:screensaver" }
+  - { id: input, label: "⌨ Input", action: "set:input" }

@@ -15,14 +15,20 @@ Region content: ``fill`` is a solid colour via
 :func:`~src.fb.colors.resolve_color`; ``image`` is an asset under the assets
 root that MUST match the region size exactly (a wrong-size asset is a config
 bug — fail loudly, don't scale); neither means transparent (the background or
-lower regions show through). Regions are clipped to the canvas bounds.
+lower regions show through). ``text`` draws on top of the fill (or straight on
+transparent), clipped to the region box. Regions are clipped to the canvas
+bounds.
+
+Fonts: DejaVuSans via ``ImageFont.truetype`` (the deck ships
+``/usr/share/fonts/truetype/dejavu/``), falling back to Pillow's scalable
+built-in when no TTF is found; cached per size.
 """
 
 from __future__ import annotations
 
 from pathlib import Path
 
-from PIL import Image
+from PIL import Image, ImageDraw, ImageFont
 
 from src.fb.canvas import Canvas
 from src.fb.colors import resolve_color
@@ -31,6 +37,28 @@ from src.fb.models import RegionDef, ScreenDef
 Box = tuple[int, int, int, int]  # (left, top, right, bottom), right/bottom exclusive
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
+
+_FONT_CANDIDATES = (
+    "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",  # deck (Debian/Armbian)
+    "DejaVuSans.ttf",  # let Pillow search the system font dirs
+)
+_font_cache: dict[int, ImageFont.FreeTypeFont | ImageFont.ImageFont] = {}
+
+
+def _load_font(size: int) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
+    """DejaVuSans at *size*, else Pillow's scalable built-in. Cached per size."""
+    font = _font_cache.get(size)
+    if font is None:
+        for candidate in _FONT_CANDIDATES:
+            try:
+                font = ImageFont.truetype(candidate, size)
+                break
+            except OSError:
+                continue
+        else:
+            font = ImageFont.load_default(size)
+        _font_cache[size] = font
+    return font
 
 
 class Compositor:
@@ -54,6 +82,18 @@ class Compositor:
         bounds = self._bounds()
         self._paint(screen, bounds)
         self.fb.blit_full(self.canvas.to_rgb565())
+
+    def render_overlay(self, regions: list[RegionDef], box: Box) -> None:
+        """Paint *regions* over the current frame (no background clear) and blit.
+
+        Used for modals: the underlying screen stays in the canvas, and only the
+        overlay's bounding *box* is repainted and pushed to the panel. Regions
+        are painted in ``z`` order and clipped to *box*.
+        """
+        for region in sorted(regions, key=lambda r: r.z):
+            self._paint_region(region, box)
+        left, top, right, bottom = box
+        self.fb.blit_rect(left, top, right - left, bottom - top, self.canvas.to_rgb565(box))
 
     def render_region(self, screen: ScreenDef, region_id: str) -> None:
         """Dirty update: repaint *region_id*'s box and ``blit_rect`` only it.
@@ -87,23 +127,79 @@ class Compositor:
 
     def _paint_region(self, region: RegionDef, clip: Box) -> None:
         box = _intersect(_rect_box(region), clip)
-        if box is None or (region.fill is None and region.image is None):
-            return  # off-clip, or transparent — background shows through
+        if box is None:
+            return  # off-clip — nothing visible
         left, top, right, bottom = box
         if region.fill is not None:
             color = resolve_color(region.fill, self.prefs)
             self.canvas.fill_rect(left, top, right - left, bottom - top, color)
+        elif region.image is not None:
+            x, y, w, h = region.rect  # type: ignore[misc]  # _rect_box guarantees it
+            img = Image.open(self.assets_dir / str(region.image)).convert("RGB")
+            if img.size != (w, h):
+                raise ValueError(
+                    f"region '{region.id}': image '{region.image}' is "
+                    f"{img.size[0]}x{img.size[1]}, rect needs {w}x{h}"
+                )
+            if box != (x, y, x + w, y + h):
+                img = img.crop((left - x, top - y, right - x, bottom - y))
+            self.canvas.paste(left, top, img)
+        if region.icon is not None:
+            self._paint_icon(region, box)
+        if region.text is not None:
+            self._paint_text(region, box)
+
+    def _paint_icon(self, region: RegionDef, box: Box) -> None:
+        """Draw the region's icon, centred in its rect and clipped to *box*."""
+        from src.fb import icons
+
+        spec = region.icon or {}
+        x, y, w, h = region.rect  # type: ignore[misc]  # _rect_box guarantees it
+        size = int(spec.get("size") or min(w, h))
+        img = icons.render(
+            str(spec["name"]),
+            str(spec.get("state", "on")),
+            size,
+            self.prefs,
+            color=spec.get("color"),
+            frame=int(spec.get("frame", 0)),
+        )
+        # centre the icon within the region
+        ix, iy = x + (w - size) // 2, y + (h - size) // 2
+        layer = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+        layer.paste(img, (ix - x, iy - y), img)
+        left, top, right, bottom = box
+        if box != (x, y, x + w, y + h):
+            layer = layer.crop((left - x, top - y, right - x, bottom - y))
+        self.canvas.paste(left, top, layer, alpha=True)
+
+    def _paint_text(self, region: RegionDef, box: Box) -> None:
+        """Draw the region's text, aligned within its rect and clipped to *box*.
+
+        Text renders into a region-sized RGBA layer first so glyphs that
+        overhang the rect are clipped instead of bleeding into neighbours,
+        then alpha-pastes so the fill/background stays visible around them.
+        """
+        spec = region.text or {}
+        value = spec["value"]
+        if not value:
             return
         x, y, w, h = region.rect  # type: ignore[misc]  # _rect_box guarantees it
-        img = Image.open(self.assets_dir / str(region.image)).convert("RGB")
-        if img.size != (w, h):
-            raise ValueError(
-                f"region '{region.id}': image '{region.image}' is "
-                f"{img.size[0]}x{img.size[1]}, rect needs {w}x{h}"
-            )
+        color = resolve_color(spec.get("color", "text"), self.prefs)
+        font = _load_font(spec.get("size", 14))
+        layer = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+        draw = ImageDraw.Draw(layer)
+        bb = draw.textbbox((0, 0), value, font=font)
+        tw, th = bb[2] - bb[0], bb[3] - bb[1]
+        align = spec.get("align", "left")
+        valign = spec.get("valign", "middle")
+        tx = 0 if align == "left" else (w - tw) // 2 if align == "center" else w - tw
+        ty = 0 if valign == "top" else (h - th) // 2 if valign == "middle" else h - th
+        draw.text((tx - bb[0], ty - bb[1]), value, font=font, fill=(*color, 255))
+        left, top, right, bottom = box
         if box != (x, y, x + w, y + h):
-            img = img.crop((left - x, top - y, right - x, bottom - y))
-        self.canvas.paste(left, top, img)
+            layer = layer.crop((left - x, top - y, right - x, bottom - y))
+        self.canvas.paste(left, top, layer, alpha=True)
 
 
 def _rect_box(region: RegionDef) -> Box:

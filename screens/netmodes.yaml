@@ -1,0 +1,15 @@
+# CyberDeck fb HMI — Net Modes. Four mode tiles (Hotspot / Share / Bridge /
+# Stop). Actions fire net:<mode> for the host to run the mode script (stubbed
+# until wired). Standard chrome, geometry from tokens.
+id: netmodes
+background: bg
+chrome: { kind: standard, title: "NET MODES", accent: accent2 }
+regions:
+  - id: grid
+    rect: [BODY_X, BODY_Y, BODY_W, BODY_H]
+    grid: { columns: 2, rows: 2, gap: GAP, tile_fill: surface, tile_color: text, text_size: 14 }
+items:
+  - { id: hotspot, label: "⊚ Hotspot", action: "net:hotspot" }
+  - { id: share, label: "⇄ Share", action: "net:share" }
+  - { id: bridge, label: "⋈ Bridge", action: "net:bridge" }
+  - { id: stop, label: "■ Stop", action: "net:stop", fill: accent2, color: bg }

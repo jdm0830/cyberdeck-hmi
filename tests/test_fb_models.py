@@ -59,6 +59,40 @@ def test_region_neither_fill_nor_image_is_transparent() -> None:
     assert r.fill is None and r.image is None
 
 
+def test_text_combines_with_fill_and_defaults_apply() -> None:
+    r = RegionDef.model_validate(region(fill="accent", text={"value": "HI"}))
+    assert r.text == {"value": "HI"}  # defaults live in the compositor
+
+
+def test_text_stands_alone_on_transparent() -> None:
+    r = RegionDef.model_validate(
+        region(
+            text={"value": "HI", "color": "#ff0000", "size": 20, "align": "center", "valign": "top"}
+        )
+    )
+    assert r.fill is None and r.image is None and r.text is not None
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        {"image": "a.png", "text": {"value": "HI"}},  # text never combines with image
+        {"text": {}},  # missing value
+        {"text": {"value": 3}},  # non-string value
+        {"text": {"value": "HI", "size": 0}},  # nonpositive size
+        {"text": {"value": "HI", "size": True}},  # bool is not a size
+        {"text": {"value": "HI", "size": "big"}},  # non-int size
+        {"text": {"value": "HI", "color": 7}},  # non-string color
+        {"text": {"value": "HI", "align": "middle"}},  # bad align
+        {"text": {"value": "HI", "valign": "center"}},  # bad valign
+        {"text": {"value": "HI", "font": "comic"}},  # unknown key
+    ],
+)
+def test_text_validation_errors(bad: dict) -> None:
+    with pytest.raises(ValueError):
+        RegionDef.model_validate(region(**bad))
+
+
 def test_duplicate_region_ids_rejected() -> None:
     with pytest.raises(ValueError, match="duplicate"):
         screen(region(), region())
@@ -137,7 +171,7 @@ def test_axis_without_key_defaults_to_zero() -> None:
 
 def test_resolve_color_hex_and_names() -> None:
     assert resolve_color("#ff8000") == (255, 128, 0)
-    assert resolve_color("accent") == (0, 212, 170)
+    assert resolve_color("accent") == (46, 230, 110)  # deck green #2ee66e
     assert resolve_color("black") == (0, 0, 0)
 
 
@@ -195,10 +229,11 @@ def test_load_screen_rejects_non_mapping(tmp_path: Path) -> None:
 
 
 def test_repo_menu_yaml_loads() -> None:
+    # Loaded (unexpanded) the home menu is a status bar + a grid over 4 items;
+    # tokens resolve to concrete rects, and the item actions drive navigation.
     s = load_screen(Path(__file__).parent.parent / "screens" / "menu.yaml")
     assert s.id == "menu"
     assert all(r.rect is not None for r in s.regions)
-    content = next(r for r in s.regions if r.id == "content")
-    assert content.rect == [0, 20, 320, 220]
-    touches = [r for r in s.regions if r.touch]
-    assert {r.touch["action"] for r in touches} >= {"screen:explore", "screen:network"}
+    assert any(r.grid is not None for r in s.regions)  # grid region present
+    actions = {it.action for it in s.items}
+    assert actions >= {"screen:explore", "screen:controls", "screen:settings", "screen:power"}

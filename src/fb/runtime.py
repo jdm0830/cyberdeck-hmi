@@ -26,19 +26,52 @@ from __future__ import annotations
 import argparse
 import logging
 from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
 
+from src.fb import layout
+from src.fb.bindings import Provider, binding_keys, render_template
 from src.fb.colors import ColorStore, resolve_color
 from src.fb.compositor import Compositor
 from src.fb.input import ButtonPress, Event, InputReader, TouchTap, hit_test
 from src.fb.loader import load_screen
+from src.fb.modal import Modal, build_modal, modal_box
 from src.fb.models import RegionDef, ScreenDef
+from src.fb.paginate import expand, page_count
 
 logger = logging.getLogger(__name__)
 
 TICK = 0.05  # poll timeout; also the unblank cadence (blank timer is minutes)
 FOCUS_COLOR = "accent2"
 FOCUS_THICKNESS = 3
+ANIM_FPS = 1.5  # icon animation frame rate (gentle broadcast pulse)
+
+
+def _monotonic() -> float:
+    import time
+
+    return time.monotonic()
+
+
+def _safe_provider(fn: Callable[[], str] | None) -> str:
+    """Call a provider for a presence check; empty string on absence/failure."""
+    if fn is None:
+        return ""
+    try:
+        return fn()
+    except Exception:  # noqa: BLE001
+        return ""
+
+
+@dataclass
+class _Live:
+    """A region whose text has ``{binding}`` placeholders to keep current."""
+
+    region: RegionDef
+    template: str  # the original value, e.g. "{mem} {batt} {clock}"
+    interval: float | None  # seconds between refreshes; None = resolve once
+    last: str  # last rendered value (dirty-check to avoid needless SPI writes)
+    due: float  # monotonic time of the next refresh
 
 
 class Runtime:
@@ -53,6 +86,11 @@ class Runtime:
         prefs: dict[str, str] | None = None,
         assets_dir: str | Path | None = None,
         on_action: Callable[[str], None] | None = None,
+        providers: dict[str, Provider] | None = None,
+        time_fn: Callable[[], float] | None = None,
+        category_source: Callable[[str], dict] | None = None,
+        tool_source: Callable[[str, str], dict] | None = None,
+        screen_source: Callable[[str], dict | None] | None = None,
     ) -> None:
         self.fb = fb
         self.reader = reader
@@ -62,49 +100,276 @@ class Runtime:
             Compositor(fb, prefs) if assets_dir is None else Compositor(fb, prefs, assets_dir)
         )
         self.on_action = on_action
-        self.screen: ScreenDef | None = None
+        self.providers = providers or {}
+        self._now = time_fn or _monotonic
+        self.category_source = category_source
+        self.tool_source = tool_source
+        self.screen_source = screen_source
+        self.source: ScreenDef | None = None  # as loaded (grid + items intact)
+        self.screen: ScreenDef | None = None  # expanded for the current page
         self.screen_path: Path | None = None
-        self.history: list[Path] = []
+        self._loc: Path | ScreenDef | None = None  # current restorable location
+        self.page = 0
+        self.pages = 1
+        self.history: list[Path | ScreenDef] = []
         self.focusables: list[RegionDef] = []
+        self.live: list[_Live] = []
+        self.anim: list[RegionDef] = []  # icon regions with >1 frame
         self.focus: int | None = None
+        self.modal: ScreenDef | None = None  # resolved overlay while a dialog is open
+        self._modal_cb: Callable[[bool], None] | None = None
         self.running = False
 
     # --- navigation -----------------------------------------------------------
 
     def show(self, path: str | Path, *, push: bool = True) -> None:
-        """Load, render and make *path* the current screen."""
+        """Load, render and make *path* the current screen (page reset to 0)."""
         path = Path(path)
-        screen = load_screen(path)
-        if push and self.screen_path is not None:
-            self.history.append(self.screen_path)
-        self.screen = screen
-        self.screen_path = path
+        self._enter(load_screen(path), loc=path, push=push)
+
+    def _show_built(self, screen_dict: dict) -> None:
+        """Show a screen built in memory (dynamic Explore category/tool, etc.).
+
+        Runs the same ``chrome`` + token pipeline as the loader so a built
+        screen is indistinguishable downstream, then enters it with its resolved
+        source as the history location — so Back restores it without a rebuild,
+        letting one built screen open another (category → tool).
+        """
+        source = ScreenDef.model_validate(layout.apply(screen_dict)).resolve()
+        self._enter(source, loc=source, push=True)
+
+    def _enter(self, source: ScreenDef, *, loc: Path | ScreenDef, push: bool) -> None:
+        """Make *source* current; remember *loc* so Back can restore it.
+
+        A location is either a file ``Path`` (reloaded on Back) or an already
+        resolved ``ScreenDef`` (a built screen, re-rendered as-is). This is the
+        one place the current screen and history are updated.
+        """
+        if push and self._loc is not None:
+            self.history.append(self._loc)
+        self.source = source
+        self._loc = loc
+        self.screen_path = loc if isinstance(loc, Path) else None
+        self.page = 0
+        self.pages = page_count(source)
+        self._render_page()
+
+    def _render_page(self) -> None:
+        """Expand the source screen at the current page, refresh focus, render."""
+        assert self.source is not None
+        self.screen = expand(self.source, self.page)
+        self._inject_statusbar()
+        # D-pad focus cycles body + bottom-bar targets; the status strip is a
+        # tap-only strip (its network icon isn't in the button cycle).
         self.focusables = sorted(
-            (r for r in screen.regions if r.touch is not None),
+            (
+                r
+                for r in self.screen.regions
+                if r.touch is not None and r.rect[1] >= layout.STATUSBAR_H  # type: ignore[index]
+            ),
             key=lambda r: (r.rect[1], r.rect[0]),  # type: ignore[index]  # resolved
         )
         self.focus = None
-        self.comp.render(screen)
+        self._bind_live()  # resolve {clock}/{net}/... into the frame before painting
+        self.comp.render(self.screen)
+
+    _SB_KEYS = ("netstate", "batt", "clipcount", "jobs", "clock")
+
+    def _inject_statusbar(self) -> None:
+        """Add the live status-strip segments for screens that have a status bar.
+
+        Presence is decided from a one-shot provider snapshot (no battery →
+        no battery icon; empty clipboard → none). Text stays a binding so
+        :meth:`_bind_live` keeps it current. Screens without a status bar
+        (e.g. an overlay) are left untouched.
+        """
+        assert self.screen is not None
+        if not any(r.id == "statusbar" for r in self.screen.regions):
+            return  # no status bar on this screen (e.g. an overlay)
+        # network + clock always show; battery/clipboard/jobs only when present.
+        values = {k: _safe_provider(self.providers.get(k)) for k in self._SB_KEYS}
+        for spec in layout.build_statusbar(values):
+            self.screen.regions.append(RegionDef.model_validate(spec))
+
+    def _bind_live(self) -> None:
+        """Find live text regions, resolve them once, and arm their refreshes.
+
+        Runs after :func:`expand` (so ``{page}`` is already gone) and before the
+        full render, so the first frame already shows real values — no literal
+        ``{clock}`` flash. Regions with a ``refresh`` keep updating; those with a
+        binding but no ``refresh`` are resolved once here and never again.
+        """
+        assert self.screen is not None
+        now = self._now()
+        self.live = []
+        self.anim = []
+        if self.providers:
+            for region in self.screen.regions:
+                # Icons carry a {netstate}-style state binding; resolve it once at
+                # build time (rare-changing; every navigation rebuilds).
+                if region.icon is not None:
+                    state = region.icon.get("state")
+                    if isinstance(state, str) and binding_keys(state, self.providers):
+                        region.icon["state"] = render_template(state, self.providers)
+                    continue
+                if region.text is None:
+                    continue
+                template = region.text.get("value", "")
+                if not isinstance(template, str) or not binding_keys(template, self.providers):
+                    continue
+                value = render_template(template, self.providers)
+                region.text["value"] = value
+                self.live.append(
+                    _Live(region, template=template, interval=region.refresh, last=value, due=now)
+                )
+        # Animate only icons that are actually "live" — a disconnected (grey)
+        # RSS icon holds still; a connected one broadcasts.
+        self.anim = [
+            r
+            for r in self.screen.regions
+            if r.icon is not None
+            and int(r.icon.get("frames", 1)) > 1
+            and r.icon.get("state", "on") in ("on", "eth")
+        ]
+
+    # --- modal overlay --------------------------------------------------------
+
+    def open_modal(self, modal: Modal, on_result: Callable[[bool], None]) -> None:
+        """Paint *modal* over the current frame; route input to it until closed.
+
+        The underlying screen stays in the canvas — only the modal box is drawn
+        and blitted. ``on_result`` is called with True (confirm) or False
+        (cancel) when the dialog closes.
+        """
+        self.modal = ScreenDef.model_validate(layout.apply(build_modal(modal))).resolve()
+        self._modal_cb = on_result
+        self.comp.render_overlay(self.modal.regions, modal_box())
+
+    def close_modal(self, confirmed: bool) -> None:
+        """Dismiss the modal, restore the underlying screen, fire the callback."""
+        cb = self._modal_cb
+        self.modal = None
+        self._modal_cb = None
+        self._render_page()  # repaint the underlying screen over the overlay
+        if cb is not None:
+            cb(confirmed)
+
+    def _handle_modal(self, event: Event) -> None:
+        """While a modal is open: taps hit its buttons, enter=confirm, esc=cancel."""
+        assert self.modal is not None
+        if isinstance(event, TouchTap):
+            region = hit_test(self.modal, event.x, event.y)
+            if region is not None:
+                self.close_modal(region.touch["action"] == "modal:confirm")  # type: ignore[index]
+        elif isinstance(event, ButtonPress):
+            if event.key == "enter":
+                self.close_modal(True)
+            elif event.key == "esc":
+                self.close_modal(False)
+
+    def tick(self, now: float | None = None) -> None:
+        """Advance animations + re-evaluate due live regions; blit only changes."""
+        if self.modal is not None or self.screen is None:
+            return  # freeze while a dialog owns the screen
+        now = self._now() if now is None else now
+        for region in self.anim:
+            frames = int(region.icon.get("frames", 1))  # type: ignore[union-attr]
+            frame = int(now * ANIM_FPS) % frames
+            if region.icon.get("frame") != frame:  # type: ignore[union-attr]
+                region.icon["frame"] = frame  # type: ignore[index]
+                self.comp.render_region(self.screen, region.id)
+        for live in self.live:
+            if live.interval is None or now < live.due:
+                continue
+            live.due = now + live.interval
+            value = render_template(live.template, self.providers)
+            if value == live.last:
+                continue
+            live.last = value
+            live.region.text["value"] = value  # type: ignore[index]  # text is not None
+            self.comp.render_region(self.screen, live.region.id)
+
+    def _turn_page(self, delta: int) -> None:
+        """Clamp to [0, pages-1]; re-expand + full render on an actual change."""
+        new = max(0, min(self.page + delta, self.pages - 1))
+        if new != self.page:
+            self.page = new
+            self._render_page()
 
     def back(self) -> None:
-        """Return to the previous screen (no-op at the root)."""
-        if self.history:
-            self.show(self.history.pop(), push=False)
+        """Return to the previous screen (no-op at the root).
+
+        A file location is reloaded; a built location is re-entered from its
+        stored source (no rebuild), so category/tool depth restores correctly.
+        """
+        if not self.history:
+            return
+        loc = self.history.pop()
+        if isinstance(loc, Path):
+            self.show(loc, push=False)
+        else:
+            self._enter(loc, loc=loc, push=False)
 
     def dispatch(self, action: str) -> None:
-        """``screen:<name>`` navigates; anything else goes to ``on_action``."""
+        """``screen:<name>`` navigates, ``page:*`` paginates, else ``on_action``."""
         if action.startswith("screen:"):
             name = action.split(":", 1)[1]
-            self.show(self.screens_dir / f"{name}.yaml")
+            built = self.screen_source(name) if self.screen_source else None
+            if built is not None:
+                self._show_built(built)
+            else:
+                self.show(self.screens_dir / f"{name}.yaml")
+        elif action == "page:next":
+            self._turn_page(1)
+        elif action == "page:prev":
+            self._turn_page(-1)
+        elif action == "back":
+            self.back()
+        elif action.startswith("cat:") and self.category_source is not None:
+            self._show_built(self.category_source(action.split(":", 1)[1]))
+        elif action.startswith("tool:") and self.tool_source is not None:
+            _, cat_id, tool_id = action.split(":", 2)
+            self._show_built(self.tool_source(cat_id, tool_id))
+        elif action.startswith("pow:"):
+            self._confirm_power(action.split(":", 1)[1])
+        elif action.startswith("clip:"):
+            self._show_clip_entry(int(action.split(":", 1)[1]))
         elif self.on_action is not None:
             self.on_action(action)
         else:
             logger.info("unhandled action: %s", action)
 
+    def _show_clip_entry(self, index: int) -> None:
+        """Show a clipboard entry's full value in the (already-built) modal."""
+        from src.services.clipboard import ClipboardStore
+
+        try:
+            entries = ClipboardStore().load().entries
+        except Exception:  # noqa: BLE001
+            entries = []
+        if not 0 <= index < len(entries):
+            return
+        value = entries[index].value.replace("\n", " ").strip()
+        self.open_modal(
+            Modal(title="Clipboard", message=value[:80], cancel_label=None, confirm_label="Close"),
+            on_result=lambda _ok: None,
+        )
+
+    def _confirm_power(self, what: str) -> None:
+        """Open a confirm dialog for a power action (exec is wired in a later step)."""
+        label = "Power Off" if what == "poweroff" else what.capitalize()
+        self.open_modal(
+            Modal(title=label, message=f"{label} the deck now?", confirm_label=label),
+            on_result=lambda ok: logger.info("power %s confirmed=%s (exec pending)", what, ok),
+        )
+
     # --- input ------------------------------------------------------------------
 
     def handle(self, event: Event) -> None:
         if self.screen is None:
+            return
+        if self.modal is not None:
+            self._handle_modal(event)
             return
         if isinstance(event, TouchTap):
             region = hit_test(self.screen, event.x, event.y)
@@ -151,11 +416,12 @@ class Runtime:
     # --- the loop -----------------------------------------------------------------
 
     def run(self) -> None:
-        """Poll → dispatch → unblank, until ``running`` is cleared."""
+        """Poll → dispatch → refresh live bindings → unblank, until stopped."""
         self.running = True
         while self.running:
             for event in self.reader.poll(timeout=TICK):
                 self.handle(event)
+            self.tick()
             self.fb.unblank()
 
 
@@ -173,7 +439,20 @@ def main(argv: list[str] | None = None) -> None:
     logger.info(
         "fb %dx%d, touch=%s buttons=%s", fb.width, fb.height, reader.has_touch, reader.has_buttons
     )
-    runtime = Runtime(fb, reader, screens_dir=entry.parent, prefs=ColorStore().load())
+    from src.fb.catalog import category_screen, tool_screen
+    from src.fb.panels import screen_source
+    from src.fb.providers import default_providers
+
+    runtime = Runtime(
+        fb,
+        reader,
+        screens_dir=entry.parent,
+        prefs=ColorStore().load(),
+        providers=default_providers(),
+        category_source=category_screen,
+        tool_source=tool_screen,
+        screen_source=screen_source,
+    )
     runtime.show(entry, push=False)
     try:
         runtime.run()

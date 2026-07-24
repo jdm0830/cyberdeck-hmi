@@ -31,9 +31,13 @@ class Canvas:
             return
         self.draw.rectangle((x, y, x + w - 1, y + h - 1), fill=color)
 
-    def paste(self, x: int, y: int, image: Image.Image) -> None:
-        """Paste an (already correctly-sized) image at (x, y)."""
-        self.img.paste(image, (x, y))
+    def paste(self, x: int, y: int, image: Image.Image, *, alpha: bool = False) -> None:
+        """Paste an (already correctly-sized) image at (x, y).
+
+        With ``alpha=True`` the image's own alpha channel masks the paste, so
+        transparent pixels leave the canvas untouched (used for text layers).
+        """
+        self.img.paste(image, (x, y), image if alpha else None)
 
     def to_rgb565(self, box: Box | None = None) -> bytes:
         """Export the surface (or a ``box``) as little-endian RGB565 bytes."""

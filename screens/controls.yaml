@@ -1,18 +1,11 @@
-# CyberDeck fb HMI — placeholder "controls" screen (Phase 3 nav target).
+# CyberDeck fb HMI — "CONTROLS" screen. Standard chrome (status bar, title,
+# bottom-bar Back); the content region fills the body for real widgets later.
+# All geometry is layout tokens (src/fb/layout.py).
 id: controls
-size: [320, 240]
 background: bg
+chrome: { kind: standard, title: "CONTROLS", accent: text }
 regions:
-  - id: statusbar
-    rect: [0, 0, 320, 20]
-    z: 10
+  - id: content
+    rect: [BODY_X, BODY_Y, BODY_W, BODY_H]
+    z: 0
     fill: surface
-  - id: banner
-    anchor: { below: statusbar, left: 8, w: 304, h: 140 }
-    z: 1
-    fill: text
-  - id: btn-back
-    rect: [8, 176, 304, 56]
-    z: 1
-    fill: muted
-    touch: { action: "screen:menu" }

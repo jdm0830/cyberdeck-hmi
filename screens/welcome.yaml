@@ -1,0 +1,26 @@
+# CyberDeck fb HMI — Get Started. A short intro over the content area, with the
+# standard bottom-bar Back. Text-only (single line per region); geometry tokens.
+id: welcome
+background: bg
+chrome: { kind: standard, title: "GET STARTED", accent: accent }
+regions:
+  - id: content
+    rect: [BODY_X, BODY_Y, BODY_W, BODY_H]
+    z: 0
+    fill: surface
+  - id: line1
+    rect: [12, 46, 296, 22]
+    z: 1
+    text: { value: "CyberDeck OS", color: accent, size: 18, align: left }
+  - id: line2
+    rect: [12, 74, 296, 18]
+    z: 1
+    text: { value: "A pocket pentest & security deck.", color: text, size: 12, align: left }
+  - id: line3
+    rect: [12, 104, 296, 18]
+    z: 1
+    text: { value: "Tap Explore for the tool catalog.", color: muted, size: 12, align: left }
+  - id: line4
+    rect: [12, 126, 296, 18]
+    z: 1
+    text: { value: "Back is bottom-left on every screen.", color: muted, size: 12, align: left }

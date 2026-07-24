@@ -35,7 +35,7 @@ DEFAULT_COLORS: dict[str, str] = {
     "text": "#cfc9e8",
     "muted": "#6c6782",
     "border": "#2e2c3d",
-    "accent": "#00d4aa",
+    "accent": "#2ee66e",  # deck green (the panel identity) — not teal
     "accent2": "#ffb800",
 }
 

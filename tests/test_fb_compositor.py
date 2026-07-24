@@ -223,3 +223,111 @@ def test_out_of_bounds_image_is_cropped_to_canvas(tmp_path: Path) -> None:
     assert px(comp, 0, 0) == (1, 2, 3)
     assert px(comp, 29, 29) == (1, 2, 3)
     assert px(comp, 30, 30) == BG
+
+
+# --- text regions (pixel probes — presence/placement, never glyph shapes) ----
+
+
+def _off_color_pixels(
+    comp: Compositor, box: tuple[int, int, int, int], color
+) -> list[tuple[int, int]]:
+    """(x, y) of pixels inside box (l, t, r, b) that are NOT the given colour."""
+    left, top, right, bottom = box
+    img = comp.canvas.img.crop(box)
+    w = right - left
+    return [(left + i % w, top + i // w) for i, p in enumerate(img.getdata()) if p != color]
+
+
+def test_text_draws_over_fill_and_stays_inside_rect() -> None:
+    comp = Compositor(FakeFrameBuffer())
+    comp.render(
+        screen(
+            region(
+                id="tile",
+                rect=[10, 10, 100, 40],
+                fill=RED,
+                text={"value": "HELLO", "color": "#ffffff", "align": "center"},
+            )
+        )
+    )
+    assert _off_color_pixels(comp, (10, 10, 110, 50), (255, 0, 0))  # some glyph pixels
+    assert px(comp, 5, 5) == BG  # nothing bleeds outside the rect
+    assert _off_color_pixels(comp, (0, 60, 320, 240), BG) == []
+
+
+def test_text_alone_renders_on_transparent_background() -> None:
+    comp = Compositor(FakeFrameBuffer())
+    comp.render(screen(region(id="label", rect=[0, 0, 120, 30], text={"value": "HI"})))
+    assert _off_color_pixels(comp, (0, 0, 120, 30), BG)  # glyphs over the background
+    assert _off_color_pixels(comp, (130, 0, 320, 240), BG) == []
+
+
+def test_text_empty_value_paints_nothing() -> None:
+    comp = Compositor(FakeFrameBuffer())
+    comp.render(screen(region(id="tile", rect=[0, 0, 50, 20], fill=RED, text={"value": ""})))
+    assert _off_color_pixels(comp, (0, 0, 50, 20), (255, 0, 0)) == []
+
+
+def test_text_align_moves_glyphs() -> None:
+    def centroid_x(align: str) -> float:
+        comp = Compositor(FakeFrameBuffer())
+        comp.render(
+            screen(
+                region(
+                    id="tile",
+                    rect=[0, 0, 300, 30],
+                    fill=RED,
+                    text={"value": "X", "align": align},
+                )
+            )
+        )
+        xs = [x for x, _ in _off_color_pixels(comp, (0, 0, 300, 30), (255, 0, 0))]
+        assert xs
+        return sum(xs) / len(xs)
+
+    assert centroid_x("left") < centroid_x("center") < centroid_x("right")
+
+
+def test_text_valign_moves_glyphs() -> None:
+    def centroid_y(valign: str) -> float:
+        comp = Compositor(FakeFrameBuffer())
+        comp.render(
+            screen(
+                region(
+                    id="tile",
+                    rect=[0, 0, 60, 200],
+                    fill=RED,
+                    text={"value": "X", "valign": valign},
+                )
+            )
+        )
+        ys = [y for _, y in _off_color_pixels(comp, (0, 0, 60, 200), (255, 0, 0))]
+        assert ys
+        return sum(ys) / len(ys)
+
+    assert centroid_y("top") < centroid_y("middle") < centroid_y("bottom")
+
+
+def test_text_clipped_at_canvas_edge_does_not_crash_or_bleed() -> None:
+    comp = Compositor(FakeFrameBuffer())
+    comp.render(
+        screen(
+            region(
+                id="edge",
+                rect=[280, 220, 100, 60],  # hangs off right/bottom
+                fill=RED,
+                text={"value": "WWWWWWWW", "size": 30},
+            )
+        )
+    )
+    assert px(comp, 279, 219) == BG  # outside the region untouched
+
+
+def test_render_region_repaints_text() -> None:
+    fb = FakeFrameBuffer()
+    comp = Compositor(fb)
+    scr = screen(region(id="tile", rect=[10, 10, 100, 40], fill=RED, text={"value": "HELLO"}))
+    comp.render(scr)
+    comp.render_region(scr, "tile")
+    assert len(fb.rect_blits) == 1
+    assert _off_color_pixels(comp, (10, 10, 110, 50), (255, 0, 0))  # text survived the repaint

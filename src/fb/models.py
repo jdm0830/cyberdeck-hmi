@@ -33,6 +33,10 @@ from pydantic import BaseModel, model_validator
 _H_KEYS = ("left", "right")
 _V_KEYS = ("above", "below")
 _ANCHOR_KEYS = {*_H_KEYS, *_V_KEYS, "w", "h"}
+_TEXT_KEYS = {"value", "color", "size", "align", "valign"}
+_GRID_KEYS = {"columns", "rows", "gap", "tile_fill", "tile_color", "text_size"}
+_ALIGNS = ("left", "center", "right")
+_VALIGNS = ("top", "middle", "bottom")
 
 Rect = tuple[int, int, int, int]  # (x, y, w, h)
 
@@ -46,7 +50,11 @@ class RegionDef(BaseModel):
     z: int = 0
     fill: str | None = None
     image: str | None = None
+    text: dict[str, Any] | None = None
+    icon: dict[str, Any] | None = None
+    grid: dict[str, Any] | None = None
     touch: dict[str, Any] | None = None
+    refresh: float | None = None  # seconds; re-evaluate this region's bindings
 
     @model_validator(mode="after")
     def _check(self) -> RegionDef:
@@ -69,18 +77,104 @@ class RegionDef(BaseModel):
                     raise ValueError(f"region '{self.id}': anchor has both {'/'.join(pair)}")
         if self.fill is not None and self.image is not None:
             raise ValueError(f"region '{self.id}': fill and image are mutually exclusive")
+        if self.text is not None:
+            self._check_text()
+        if self.icon is not None:
+            self._check_icon()
+        if self.grid is not None:
+            self._check_grid()
         if self.touch is not None and not isinstance(self.touch.get("action"), str):
             raise ValueError(f"region '{self.id}': touch requires an 'action' string")
+        if self.refresh is not None:
+            if isinstance(self.refresh, bool) or self.refresh <= 0:
+                raise ValueError(
+                    f"region '{self.id}': refresh must be a positive number of seconds"
+                )
+            if self.text is None:
+                raise ValueError(f"region '{self.id}': refresh needs a text region to update")
         return self
+
+    def _check_icon(self) -> None:
+        """An ``icon`` is a drawn glyph; it may combine only with ``touch``."""
+        icon = self.icon or {}
+        if any(x is not None for x in (self.fill, self.image, self.text, self.grid)):
+            raise ValueError(f"region '{self.id}': icon cannot combine with fill/image/text/grid")
+        unknown = set(icon) - {"name", "state", "size", "color", "frames", "frame"}
+        if unknown:
+            raise ValueError(f"region '{self.id}': unknown icon keys {sorted(unknown)}")
+        if not isinstance(icon.get("name"), str):
+            raise ValueError(f"region '{self.id}': icon requires a 'name' string")
+        for key in ("state", "color"):
+            if key in icon and not isinstance(icon[key], str):
+                raise ValueError(f"region '{self.id}': icon {key} must be a string")
+        if "size" in icon and (not isinstance(icon["size"], int) or icon["size"] <= 0):
+            raise ValueError(f"region '{self.id}': icon size must be a positive int")
+        if "frames" in icon and (not isinstance(icon["frames"], int) or icon["frames"] < 1):
+            raise ValueError(f"region '{self.id}': icon frames must be a positive int")
+
+    def _check_grid(self) -> None:
+        """A ``grid`` region is a paginated tile container — content-free itself."""
+        grid = self.grid or {}
+        if any(x is not None for x in (self.fill, self.image, self.text, self.touch)):
+            raise ValueError(f"region '{self.id}': grid cannot combine with fill/image/text/touch")
+        unknown = set(grid) - _GRID_KEYS
+        if unknown:
+            raise ValueError(f"region '{self.id}': unknown grid keys {sorted(unknown)}")
+        for dim in ("columns", "rows"):
+            val = grid.get(dim)
+            if not isinstance(val, int) or isinstance(val, bool) or val <= 0:
+                raise ValueError(f"region '{self.id}': grid needs positive int '{dim}'")
+        gap = grid.get("gap", 4)
+        if not isinstance(gap, int) or isinstance(gap, bool) or gap < 0:
+            raise ValueError(f"region '{self.id}': grid gap must be a non-negative int")
+
+    def _check_text(self) -> None:
+        """``text`` combines with ``fill`` or stands alone — never with ``image``."""
+        text = self.text or {}
+        if self.image is not None:
+            raise ValueError(f"region '{self.id}': text cannot combine with image")
+        unknown = set(text) - _TEXT_KEYS
+        if unknown:
+            raise ValueError(f"region '{self.id}': unknown text keys {sorted(unknown)}")
+        if not isinstance(text.get("value"), str):
+            raise ValueError(f"region '{self.id}': text requires a 'value' string")
+        size = text.get("size", 14)
+        if not isinstance(size, int) or isinstance(size, bool) or size <= 0:
+            raise ValueError(f"region '{self.id}': text size must be a positive int")
+        if "color" in text and not isinstance(text["color"], str):
+            raise ValueError(f"region '{self.id}': text color must be a string")
+        if text.get("align", "left") not in _ALIGNS:
+            raise ValueError(f"region '{self.id}': text align must be one of {_ALIGNS}")
+        if text.get("valign", "middle") not in _VALIGNS:
+            raise ValueError(f"region '{self.id}': text valign must be one of {_VALIGNS}")
+
+
+class ItemDef(BaseModel):
+    """One tile in a paginated ``grid`` — a label plus the action it fires."""
+
+    id: str
+    label: str
+    action: str
+    fill: str | None = None
+    color: str | None = None
+    badge: str | None = None
+    icon: str | None = None  # drawn icon name shown left of the label
 
 
 class ScreenDef(BaseModel):
-    """A full-screen page: background + regions painted in ``z`` order."""
+    """A full-screen page: background + regions painted in ``z`` order.
+
+    A screen may also carry ``items`` — the tiles a ``grid`` region paginates
+    over (see :mod:`src.fb.paginate`). The grid is expanded into concrete tile
+    regions at render time, so ``regions`` stays the single source of truth for
+    hit-testing and focus.
+    """
 
     id: str
     size: list[int] = [320, 240]
     background: str = "black"
     regions: list[RegionDef] = []
+    items: list[ItemDef] = []
 
     @model_validator(mode="after")
     def _check(self) -> ScreenDef:
@@ -91,6 +185,11 @@ class ScreenDef(BaseModel):
             if region.id in seen:
                 raise ValueError(f"screen '{self.id}': duplicate region id '{region.id}'")
             seen.add(region.id)
+        grids = [r for r in self.regions if r.grid is not None]
+        if len(grids) > 1:
+            raise ValueError(f"screen '{self.id}': at most one grid region per screen")
+        if self.items and not grids:
+            raise ValueError(f"screen '{self.id}': items given but no grid region to hold them")
         return self
 
     def resolve(self) -> ScreenDef:

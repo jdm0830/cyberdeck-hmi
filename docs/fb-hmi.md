@@ -68,11 +68,39 @@ compositor don't change shape.
 - **`Canvas`** (`src/fb/canvas.py`) — a Pillow RGB image we draw into;
   `fill_rect`, `paste`, `to_rgb565(box)` (numpy-vectorised). Pillow buys us image
   loading now and text/colour-emoji later.
-- **`Compositor`** — ScreenDef → Canvas: background, then regions by `z`; records
-  dirty rects and pushes only those to the FrameBuffer.
+- **`Compositor`** (`src/fb/compositor.py`) — ScreenDef → Canvas: background,
+  then regions by `z`; `fill`, `image`, and `text` (DejaVuSans via a per-size
+  font cache, drawn into a region-sized RGBA layer then alpha-pasted so glyphs
+  clip to the rect); records dirty rects and pushes only those to the
+  FrameBuffer.
+- **`Layout`** (`src/fb/layout.py`) — **the single source of truth for
+  geometry.** Base tokens (panel/margins/band heights/grid shape) → derived
+  tokens (`BODY_Y`, `BODY_H`, bottom-bar button x's, …), never re-derived
+  downstream. `resolve_tokens` swaps token *names* for ints in a screen dict;
+  `chrome(kind, title, accent)` builds the shared bands (`root` = status bar;
+  `standard` = + title + bottom-bar Back; `nav` = + page indicator + prev/next).
+  Change one base token → every screen recomputes; no magic numbers in YAML.
+- **`Paginate`** (`src/fb/paginate.py`) — `expand(screen, page)` replaces the
+  one `grid` region with concrete tile regions for that page (from the screen's
+  `items`), and fills `{page}`/`{pages}` placeholders. Downstream (hit-test,
+  focus, compositor) sees only ordinary regions.
 - **`Input`** — evdev touch (ADS7846, calibrated) + buttons (uinput) → hit-test
   the topmost touch region → fire its action; buttons cycle focus + activate.
-- **`Runtime`** — load screen → render → handle input → follow `screen:X`.
+- **`Loader`** (`src/fb/loader.py`) — YAML → `layout.apply` (chrome + tokens) →
+  pydantic validate → anchor resolve. The only place screens are built.
+- **`Runtime`** — load screen → `expand` at the current page → render → handle
+  input; actions: `screen:X` navigates, `back` pops history, `page:next/prev`
+  paginate (clamped, full re-render on change).
+
+## Layout & chrome (parity with the TUI)
+
+Slim chrome, computed, never hand-placed: 14px status bar, 20px title band, a
+28px bottom bar. **Back lives bottom-left** (`action: back`, TUI convention),
+with a centred `{page} / {pages}` indicator and `<`/`>` buttons on paginated
+screens. Long lists **paginate** (bottom bar) rather than scroll. A screen
+authors only what's unique — `chrome: {kind, title, accent}` + a `grid` rect in
+tokens + an `items` list — so all five screens are a handful of lines each and
+adjusting the look is a one-token edit in `layout.py`.
 
 ## Colours & preferences
 

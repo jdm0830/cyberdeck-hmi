@@ -1,0 +1,13 @@
+# CyberDeck fb HMI — Power. Two big tiles (Reboot / Power Off). Actions fire
+# pow:<x> for the host to confirm+run (destructive — intentionally not wired to
+# execute yet). Standard chrome, geometry from tokens.
+id: power
+background: bg
+chrome: { kind: standard, title: "POWER", accent: accent2 }
+regions:
+  - id: grid
+    rect: [BODY_X, BODY_Y, BODY_W, BODY_H]
+    grid: { columns: 1, rows: 2, gap: GAP, tile_fill: surface, tile_color: text, text_size: 18 }
+items:
+  - { id: reboot, label: "⟳  Reboot", action: "pow:reboot" }
+  - { id: poweroff, label: "⏻  Power Off", action: "pow:poweroff", fill: accent2, color: bg }
