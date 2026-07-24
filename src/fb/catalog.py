@@ -95,6 +95,21 @@ def _clean_command(exec_: str) -> str:
     return text
 
 
+def tool_command(cat_id: str, tool_id: str) -> tuple[str, str] | None:
+    """The ``(command, label)`` to run for a tool, or ``None`` if unknown.
+
+    The command is the tool's ``exec`` unwrapped from any ``bash -c "…"``
+    capture wrapper — the terminal runs it through its own shell. Used by the
+    runtime to spawn the tool in the PTY-backed terminal (``run:<cat>:<tool>``).
+    """
+    tool = _find_tool(cat_id, tool_id)
+    if tool is None:
+        return None
+    command = _clean_command(getattr(tool, "exec", "") or "")
+    label = str(getattr(tool, "label", tool_id))
+    return command, label
+
+
 def tool_screen(cat_id: str, tool_id: str) -> dict[str, Any]:
     """A tool-detail screen: the command it runs, whether it's installed, RUN.
 

@@ -91,6 +91,7 @@ class Runtime:
         category_source: Callable[[str], dict] | None = None,
         tool_source: Callable[[str, str], dict] | None = None,
         screen_source: Callable[[str], dict | None] | None = None,
+        command_source: Callable[[str, str], tuple[str, str] | None] | None = None,
     ) -> None:
         self.fb = fb
         self.reader = reader
@@ -105,6 +106,8 @@ class Runtime:
         self.category_source = category_source
         self.tool_source = tool_source
         self.screen_source = screen_source
+        self.command_source = command_source
+        self.terminal = None  # active TerminalController while a tool is running
         self.source: ScreenDef | None = None  # as loaded (grid + items intact)
         self.screen: ScreenDef | None = None  # expanded for the current page
         self.screen_path: Path | None = None
@@ -330,6 +333,9 @@ class Runtime:
         elif action.startswith("tool:") and self.tool_source is not None:
             _, cat_id, tool_id = action.split(":", 2)
             self._show_built(self.tool_source(cat_id, tool_id))
+        elif action.startswith("run:"):
+            _, cat_id, tool_id = action.split(":", 2)
+            self._open_terminal(cat_id, tool_id)
         elif action.startswith("pow:"):
             self._confirm_power(action.split(":", 1)[1])
         elif action.startswith("clip:"):
@@ -355,6 +361,43 @@ class Runtime:
             on_result=lambda _ok: None,
         )
 
+    # --- terminal -------------------------------------------------------------
+
+    def _open_terminal(self, cat_id: str, tool_id: str) -> None:
+        """Spawn a tool in the PTY-backed terminal, framed over the current screen."""
+        if self.command_source is None:
+            logger.info("run %s:%s ignored — no command_source wired", cat_id, tool_id)
+            return
+        info = self.command_source(cat_id, tool_id)
+        if info is None:
+            logger.info("run %s:%s ignored — unknown tool", cat_id, tool_id)
+            return
+        command, label = info
+        from src.fb.terminal import TerminalController
+
+        self.terminal = TerminalController(self.comp, self.prefs)
+        self.terminal.open(command, title=label)
+
+    def _close_terminal(self) -> None:
+        """Kill the running tool and repaint the screen it was launched from."""
+        if self.terminal is None:
+            return
+        self.terminal.close()
+        self.terminal = None
+        self._render_page()
+
+    def _handle_terminal(self, event: Event) -> None:
+        """While a terminal is up: Back tap / ``esc`` closes it (keys TBD)."""
+        assert self.terminal is not None
+        if isinstance(event, TouchTap):
+            if self.terminal.frame is None:
+                return
+            region = hit_test(self.terminal.frame, event.x, event.y)
+            if region is not None and (region.touch or {}).get("action") == "back":
+                self._close_terminal()
+        elif isinstance(event, ButtonPress) and event.key == "esc":
+            self._close_terminal()
+
     def _confirm_power(self, what: str) -> None:
         """Open a confirm dialog for a power action (exec is wired in a later step)."""
         label = "Power Off" if what == "poweroff" else what.capitalize()
@@ -366,6 +409,9 @@ class Runtime:
     # --- input ------------------------------------------------------------------
 
     def handle(self, event: Event) -> None:
+        if self.terminal is not None:
+            self._handle_terminal(event)
+            return
         if self.screen is None:
             return
         if self.modal is not None:
@@ -421,7 +467,10 @@ class Runtime:
         while self.running:
             for event in self.reader.poll(timeout=TICK):
                 self.handle(event)
-            self.tick()
+            if self.terminal is not None:
+                self.terminal.pump()
+            else:
+                self.tick()
             self.fb.unblank()
 
 
@@ -439,7 +488,7 @@ def main(argv: list[str] | None = None) -> None:
     logger.info(
         "fb %dx%d, touch=%s buttons=%s", fb.width, fb.height, reader.has_touch, reader.has_buttons
     )
-    from src.fb.catalog import category_screen, tool_screen
+    from src.fb.catalog import category_screen, tool_command, tool_screen
     from src.fb.panels import screen_source
     from src.fb.providers import default_providers
 
@@ -452,6 +501,7 @@ def main(argv: list[str] | None = None) -> None:
         category_source=category_screen,
         tool_source=tool_screen,
         screen_source=screen_source,
+        command_source=tool_command,
     )
     runtime.show(entry, push=False)
     try:

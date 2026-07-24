@@ -30,6 +30,7 @@ dependencies = [
     "pydantic>=2.0",
     "pillow>=10.0",  # src/fb: framebuffer HMI renderer (Canvas, image regions)
     "numpy>=1.24",   # src/fb: fast RGB565 conversion
+    "pyte>=0.8",     # src/fb/terminal: pure-Python VT emulator for the PTY terminal
 ]
 
 [project.optional-dependencies]

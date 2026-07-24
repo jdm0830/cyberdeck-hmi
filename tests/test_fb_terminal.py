@@ -1,0 +1,277 @@
+# Tests — fb HMI terminal: PTY session, VT render, chrome frame, runtime wiring
+
+from __future__ import annotations
+
+import time
+
+import pyte
+import pytest
+
+from src.fb import layout, terminal
+from src.fb.colors import resolve_color
+from src.fb.compositor import Compositor
+from src.fb.input import ButtonPress, TouchTap
+from src.fb.runtime import Runtime
+from src.fb.terminal import (
+    PtySession,
+    TerminalController,
+    TerminalRenderer,
+    _resolve_cell_color,
+    cell_size,
+    terminal_frame,
+)
+
+
+class FakeFB:
+    width = 320
+    height = 240
+
+    def __init__(self) -> None:
+        self.full_blits = 0
+        self.rect_blits: list[tuple[int, int, int, int]] = []
+
+    def blit_full(self, data: bytes) -> None:
+        self.full_blits += 1
+
+    def blit_rect(self, x: int, y: int, w: int, h: int, data: bytes) -> None:
+        self.rect_blits.append((x, y, w, h))
+
+    def unblank(self) -> None:  # pragma: no cover - loop-only
+        pass
+
+
+class FakeReader:
+    def __init__(self, batches: list[list] | None = None) -> None:
+        self.batches = list(batches or [])
+
+    def poll(self, timeout: float | None = 0.0) -> list:
+        return self.batches.pop(0) if self.batches else []
+
+
+# ── geometry ─────────────────────────────────────────────────────────────────
+
+
+def test_cell_grid_matches_panel() -> None:
+    cw, ch = cell_size()
+    assert cw > 0 and ch > 0
+    comp = Compositor(FakeFB())
+    tc = TerminalController(comp)
+    # The grid fills the band between the status bar and the Back bar.
+    assert tc.cols == terminal.GRID_W // cw
+    assert tc.rows == terminal.GRID_H // ch
+    assert terminal.GRID_Y == layout.STATUSBAR_H
+    assert terminal.GRID_H == layout.BOTTOMBAR_Y - layout.STATUSBAR_H
+
+
+# ── colour mapping ───────────────────────────────────────────────────────────
+
+
+def test_default_colours_defer_to_theme() -> None:
+    assert _resolve_cell_color("default", bold=False, is_fg=True, prefs=None) is None
+    assert _resolve_cell_color("default", bold=True, is_fg=False, prefs=None) is None
+
+
+def test_ansi_and_bright_and_hex() -> None:
+    assert _resolve_cell_color("green", bold=False, is_fg=True, prefs=None) == (0, 205, 0)
+    # bold intensifies a foreground colour to its bright variant
+    assert _resolve_cell_color("green", bold=True, is_fg=True, prefs=None) == (0, 255, 0)
+    # background ignores bold (no bright-on-bg)
+    assert _resolve_cell_color("green", bold=True, is_fg=False, prefs=None) == (0, 205, 0)
+    assert _resolve_cell_color("ff8800", bold=False, is_fg=True, prefs=None) == (255, 136, 0)
+    assert _resolve_cell_color("bogus", bold=False, is_fg=True, prefs=None) is None
+
+
+# ── renderer ─────────────────────────────────────────────────────────────────
+
+
+def _feed(cols: int, rows: int, data: bytes) -> pyte.Screen:
+    screen = pyte.Screen(cols, rows)
+    pyte.ByteStream(screen).feed(data)
+    return screen
+
+
+def test_renderer_paints_glyphs_and_colours() -> None:
+    comp = Compositor(FakeFB())
+    cw, ch = cell_size()
+    r = TerminalRenderer(comp.canvas, (0, 0), (cw, ch), cols=20)
+    screen = _feed(20, 3, b"hi\x1b[31mR\x1b[0m")
+    box = r.paint_row(screen, 0)
+    assert box == (0, 0, 20 * cw, ch)
+    px = comp.canvas.img.load()
+    # a red cell somewhere in the third column band means the glyph was drawn
+    red = resolve_color("#cd0000")  # ANSI red == (205,0,0)
+    band = [px[x, y] for x in range(2 * cw, 3 * cw) for y in range(ch)]
+    assert red in band
+
+
+def test_renderer_cursor_block_uses_accent() -> None:
+    comp = Compositor(FakeFB())
+    cw, ch = cell_size()
+    r = TerminalRenderer(comp.canvas, (0, 0), (cw, ch), cols=20)
+    screen = _feed(20, 3, b"")
+    r.paint_row(screen, 0, cursor_col=0)
+    px = comp.canvas.img.load()
+    accent = resolve_color("accent")
+    assert px[0, 0] == accent
+
+
+# ── chrome frame ─────────────────────────────────────────────────────────────
+
+
+def test_terminal_frame_has_back_and_title() -> None:
+    frame = terminal_frame("nmap -sn 10.0.0.0/24")
+    ids = {r.id for r in frame.regions}
+    assert {"topbar", "ttitle", "term", "bottombar", "btn-back", "thint"} <= ids
+    back = next(r for r in frame.regions if r.id == "btn-back")
+    assert back.touch == {"action": "back"}
+    assert all(r.rect is not None for r in frame.regions)  # resolved
+
+
+def test_terminal_frame_truncates_long_title() -> None:
+    frame = terminal_frame("x" * 200)
+    ttitle = next(r for r in frame.regions if r.id == "ttitle")
+    assert ttitle.text["value"].endswith("...") and len(ttitle.text["value"]) <= 50
+
+
+# ── PTY session ──────────────────────────────────────────────────────────────
+
+
+def _drain(session: PtySession, timeout: float = 3.0) -> bytes:
+    out = b""
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        out += session.read()
+        if not session.alive():
+            out += session.read()  # final drain after EOF/EIO
+            break
+        time.sleep(0.01)
+    return out
+
+
+def test_pty_session_runs_and_captures_output() -> None:
+    session = PtySession(["/bin/sh", "-c", "printf 'ABC123'"], size=(10, 40)).start()
+    try:
+        out = _drain(session)
+        assert b"ABC123" in out
+        assert not session.alive()
+        assert session.status == 0
+    finally:
+        session.close()
+
+
+def test_pty_session_close_kills_child() -> None:
+    session = PtySession(["/bin/sh", "-c", "sleep 30"], size=(10, 40)).start()
+    assert session.alive()
+    session.close()
+    assert not session.alive()
+    assert session.master == -1
+
+
+# ── controller end-to-end ────────────────────────────────────────────────────
+
+
+def test_terminal_blits_are_full_width() -> None:
+    # Every terminal blit must be x==0 and full panel width so FrameBuffer.blit_rect
+    # takes the single stride-aligned pwrite path — a partial-width blit writes per
+    # scanline and floods the fbtft SPI path, which wedges the panel/kernel.
+    comp = Compositor(FakeFB())
+    tc = TerminalController(comp)
+    tc.open("printf 'a\\nb\\nc\\nd\\n'; sleep 0.05", title="blits")
+    deadline = time.monotonic() + 3.0
+    while time.monotonic() < deadline:
+        tc.pump()
+        if tc.exited:
+            break
+        time.sleep(0.01)
+    tc.pump()
+    # Grid-area blits (the frequent, per-frame ones) must be full-width so
+    # blit_rect uses one stride-aligned pwrite. One-off chrome repaints outside
+    # the grid (e.g. the exit hint) are infrequent and fine.
+    grid_blits = [b for b in comp.fb.rect_blits if layout.STATUSBAR_H <= b[1] < layout.BOTTOMBAR_Y]
+    assert grid_blits, "expected at least one dirty-row grid blit"
+    for x, _y, w, _h in grid_blits:
+        assert x == 0 and w == layout.PANEL_W, f"non-stride grid blit {(x, w)} risks the fbtft wedge"
+    tc.close()
+
+
+def test_controller_runs_command_to_completion() -> None:
+    comp = Compositor(FakeFB())
+    tc = TerminalController(comp)
+    tc.open("printf 'HELLO WORLD\\n'", title="echo")
+    assert comp.fb.full_blits == 1  # frame painted once up front
+    deadline = time.monotonic() + 3.0
+    while time.monotonic() < deadline:
+        tc.pump()
+        if tc.exited:
+            break
+        time.sleep(0.01)
+    tc.pump()
+    assert tc.exited
+    assert "HELLO WORLD" in tc.screen.display[0]
+    hint = next(r for r in tc.frame.regions if r.id == "thint")
+    assert "Back" in hint.text["value"]
+    tc.close()
+    assert tc.session is None
+
+
+# ── runtime wiring ───────────────────────────────────────────────────────────
+
+
+@pytest.fixture
+def runtime() -> Runtime:
+    def command_source(cat_id: str, tool_id: str) -> tuple[str, str] | None:
+        if (cat_id, tool_id) == ("net", "sleeper"):
+            return "sleep 30", "sleeper"
+        return None
+
+    rt = Runtime(FakeFB(), FakeReader(), command_source=command_source)
+    # a minimal current screen so back-out has something to repaint
+    rt._show_built(
+        {
+            "id": "host",
+            "background": "bg",
+            "chrome": {"kind": "standard", "title": "HOST"},
+            "regions": [
+                {
+                    "id": "content",
+                    "rect": ["BODY_X", "BODY_Y", "BODY_W", "BODY_H"],
+                    "fill": "surface",
+                }
+            ],
+        }
+    )
+    return rt
+
+
+def test_run_action_opens_terminal(runtime: Runtime) -> None:
+    runtime.dispatch("run:net:sleeper")
+    try:
+        assert runtime.terminal is not None
+        assert runtime.terminal.frame is not None and runtime.terminal.frame.id == "terminal"
+    finally:
+        if runtime.terminal is not None:
+            runtime.terminal.close()
+
+
+def test_unknown_run_action_is_ignored(runtime: Runtime) -> None:
+    runtime.dispatch("run:net:nope")
+    assert runtime.terminal is None
+
+
+def test_back_tap_closes_terminal_and_restores_screen(runtime: Runtime) -> None:
+    runtime.dispatch("run:net:sleeper")
+    assert runtime.terminal is not None
+    blits_before = runtime.fb.full_blits
+    # tap the Back button in the bottom bar
+    runtime.handle(TouchTap(layout.BACK_X + 2, layout.BTN_Y + 2))
+    assert runtime.terminal is None
+    assert runtime.screen is not None and runtime.screen.id == "host"
+    assert runtime.fb.full_blits > blits_before  # host screen repainted
+
+
+def test_esc_closes_terminal(runtime: Runtime) -> None:
+    runtime.dispatch("run:net:sleeper")
+    assert runtime.terminal is not None
+    runtime.handle(ButtonPress("esc"))
+    assert runtime.terminal is None
+    assert runtime.screen.id == "host"
