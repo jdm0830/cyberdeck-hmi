@@ -411,6 +411,40 @@ def test_touch_only_reader_works() -> None:
     reader.close()
 
 
+def test_rescan_adds_a_hotplugged_keyboard() -> None:
+    reader = InputReader()  # nothing connected yet
+    assert not reader.has_keyboard
+    kbd = CapDevice("M7 Keyboard", {EV_KEY: [KEY_A, KEY_ENTER]})
+    added = reader.rescan([kbd])  # BT keyboard appears
+    assert added == 1 and reader.has_keyboard
+    kbd.push(Ev(EV_KEY, KEY_A, 1))
+    assert reader.poll(0) == [Key("a", "a")]
+    reader.rescan([kbd])  # already registered → not added twice
+    reader.close()
+
+
+def test_rescan_ignores_irrelevant_devices() -> None:
+    reader = InputReader()
+    power = CapDevice("axp-pek", {EV_KEY: [116]})
+    assert reader.rescan([power]) == 0
+    reader.close()
+
+
+def test_poll_drops_a_disconnected_device() -> None:
+    class Dropping(CapDevice):
+        def read(self):  # simulate a device that vanished
+            raise OSError("device gone")
+
+    reader = InputReader()
+    kbd = Dropping("M7 Keyboard", {EV_KEY: [KEY_A]})
+    reader.rescan([kbd])
+    assert reader.has_keyboard
+    kbd.push(Ev(EV_KEY, KEY_A, 1))  # make the fd 'ready' so poll reads it
+    reader.poll(0)  # read raises OSError → device unregistered
+    assert not reader.has_keyboard
+    reader.close()
+
+
 def test_no_devices_polls_empty() -> None:
     reader = InputReader()
     assert reader.poll(0) == []

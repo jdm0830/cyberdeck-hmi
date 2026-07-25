@@ -62,6 +62,7 @@ _ICON_HUE = {
     "clock": "#ffd166",  # yellow
     "clipboard": "#ffb84d",  # amber
     "jobs": "#9d7bff",  # violet
+    "bluetooth": "#4a9eff",  # blue — the BT rune
 }
 
 
@@ -287,9 +288,25 @@ def _draw_jobs(d: ImageDraw.ImageDraw, s: int, bright: RGB, dim: RGB) -> None:
     d.line(pts, fill=(*bright, A), width=w, joint="curve")
 
 
+def _draw_bluetooth(d: ImageDraw.ImageDraw, s: int, bright: RGB, dim: RGB) -> None:
+    # the Bluetooth rune (ᛒ) as one continuous stroke: mast + two triangles +
+    # the two crossing diagonals meeting at the centre.
+    w = max(1, s // 9)
+    pts = [
+        (0.30 * s, 0.32 * s),  # lower-left cross start
+        (0.70 * s, 0.68 * s),  # lower-right triangle point
+        (0.50 * s, 0.90 * s),  # mast bottom
+        (0.50 * s, 0.10 * s),  # mast top
+        (0.70 * s, 0.32 * s),  # upper-right triangle point
+        (0.30 * s, 0.68 * s),  # upper-left cross end
+    ]
+    d.line(pts, fill=(*bright, A), width=w, joint="curve")
+
+
 _DRAWERS = {
     "wifi": _draw_wifi,
     "eth": _draw_eth,
+    "bluetooth": _draw_bluetooth,
     "getstarted": _draw_getstarted,
     "explore": _draw_explore,
     "controls": _draw_controls,

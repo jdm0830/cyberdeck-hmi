@@ -55,9 +55,18 @@ from src.fb.paginate import expand, page_count
 
 logger = logging.getLogger(__name__)
 
-TICK = 0.05  # poll timeout; also the unblank cadence (blank timer is minutes)
+TICK = 0.05  # input poll timeout
+UNBLANK_INTERVAL = 5.0  # seconds between FBIOBLANK pokes (console blank timer is minutes)
 FOCUS_COLOR = "accent2"
 FOCUS_THICKNESS = 3
+# fbtft transmits to the SPI panel on a workqueue; pwrite returns instantly but
+# floods that queue if issued faster than the ~30fps panel drains it, hard-
+# hanging the kernel (watchdog reset). So focus repaints are DEBOUNCED: while a
+# key/joystick is held (nav events keep arriving) we don't repaint until motion
+# settles (FOCUS_SETTLE), with a slow FOCUS_MAX_INTERVAL heartbeat so a long hold
+# still shows progress. An isolated press repaints promptly via the heartbeat.
+FOCUS_SETTLE = 0.12
+FOCUS_MAX_INTERVAL = 0.4
 ANIM_FPS = 1.5  # icon animation frame rate (gentle broadcast pulse)
 
 
@@ -108,6 +117,8 @@ class Runtime:
         command_source: Callable[[str, str], tuple[str, str] | None] | None = None,
         power_exec: Callable[[str], None] | None = None,
         net_exec: Callable[[str], None] | None = None,
+        bt_action: Callable[[str], dict | None] | None = None,
+        bt_pair_command: Callable[[str], str] | None = None,
     ) -> None:
         self.fb = fb
         self.reader = reader
@@ -125,6 +136,8 @@ class Runtime:
         self.command_source = command_source
         self.power_exec = power_exec
         self.net_exec = net_exec
+        self.bt_action = bt_action
+        self.bt_pair_command = bt_pair_command
         self.terminal = None  # active TerminalController while a tool is running
         self.source: ScreenDef | None = None  # as loaded (grid + items intact)
         self.screen: ScreenDef | None = None  # expanded for the current page
@@ -136,7 +149,10 @@ class Runtime:
         self.focusables: list[RegionDef] = []
         self.live: list[_Live] = []
         self.anim: list[RegionDef] = []  # icon regions with >1 frame
-        self.focus: int | None = None
+        self.focus: int | None = None  # logical focus (updated instantly by input)
+        self._shown_focus: int | None = None  # focus currently painted on the panel
+        self._last_focus_blit = 0.0  # monotonic time of the last focus repaint
+        self._nav_at = 0.0  # monotonic time of the last nav event (debounce)
         self.modal: ScreenDef | None = None  # resolved overlay while a dialog is open
         self._modal_cb: Callable[[bool], None] | None = None
         self.running = False
@@ -158,6 +174,11 @@ class Runtime:
         """
         source = ScreenDef.model_validate(layout.apply(screen_dict)).resolve()
         self._enter(source, loc=source, push=True)
+
+    def _reshow(self, screen_dict: dict) -> None:
+        """Rebuild a built screen in place (no history push) — for live refreshes."""
+        source = ScreenDef.model_validate(layout.apply(screen_dict)).resolve()
+        self._enter(source, loc=source, push=False)
 
     def _enter(self, source: ScreenDef, *, loc: Path | ScreenDef, push: bool) -> None:
         """Make *source* current; remember *loc* so Back can restore it.
@@ -191,10 +212,11 @@ class Runtime:
             key=lambda r: (r.rect[1], r.rect[0]),  # type: ignore[index]  # resolved
         )
         self.focus = None
+        self._shown_focus = None  # full render clears any ring; nothing focused yet
         self._bind_live()  # resolve {clock}/{net}/... into the frame before painting
         self.comp.render(self.screen)
 
-    _SB_KEYS = ("netstate", "batt", "clipcount", "jobs", "clock")
+    _SB_KEYS = ("netstate", "batt", "clipcount", "jobs", "clock", "bt")
 
     def _inject_statusbar(self) -> None:
         """Add the live status-strip segments for screens that have a status bar.
@@ -362,6 +384,8 @@ class Runtime:
             self._confirm_power(action.split(":", 1)[1])
         elif action.startswith("net:"):
             self._confirm_net(action.split(":", 1)[1])
+        elif action.startswith("bt:"):
+            self._handle_bt(action.split(":", 1)[1])
         elif action.startswith("clip:"):
             self._show_clip_entry(int(action.split(":", 1)[1]))
         elif self.on_action is not None:
@@ -397,10 +421,14 @@ class Runtime:
             logger.info("run %s:%s ignored — unknown tool", cat_id, tool_id)
             return
         command, label = info
+        self._launch_terminal(command, label)
+
+    def _launch_terminal(self, command: str, title: str) -> None:
+        """Open the PTY terminal on *command*, framed over the current screen."""
         from src.fb.terminal import TerminalController
 
         self.terminal = TerminalController(self.comp, self.prefs)
-        self.terminal.open(command, title=label)
+        self.terminal.open(command, title=title)
 
     def _close_terminal(self) -> None:
         """Kill the running tool and repaint the screen it was launched from."""
@@ -455,6 +483,20 @@ class Runtime:
             return
         self.net_exec(mode)
 
+    def _handle_bt(self, rest: str) -> None:
+        """Bluetooth ops: ``pair:<mac>`` runs in the terminal; the rest refresh in place."""
+        if rest.startswith("pair:"):
+            mac = rest.split(":", 1)[1]
+            if self.bt_pair_command is not None:
+                self._launch_terminal(self.bt_pair_command(mac), f"pair {mac}")
+            return
+        if self.bt_action is None:
+            logger.info("bt %s ignored — no bt_action wired", rest)
+            return
+        screen = self.bt_action(rest)
+        if screen is not None:
+            self._reshow(screen)
+
     # --- input ------------------------------------------------------------------
 
     def handle(self, event: Event) -> None:
@@ -471,7 +513,7 @@ class Runtime:
             if region is not None:
                 self.dispatch(region.touch["action"])  # type: ignore[index]  # hit_test checked
         elif isinstance(event, Nav):
-            self._move_focus(-1 if event.direction in ("up", "left") else 1)
+            self._move_focus_dir(event.direction)
         elif isinstance(event, Scroll):
             self._move_focus(-1 if event.delta > 0 else 1)  # wheel up = previous
         elif isinstance(event, Select):
@@ -496,10 +538,8 @@ class Runtime:
 
     def _handle_menu_key(self, key: Key) -> None:
         """A typing keyboard driving the menus: arrows move, Enter/Esc act."""
-        if key.keysym in ("up", "left"):
-            self._move_focus(-1)
-        elif key.keysym in ("down", "right"):
-            self._move_focus(1)
+        if key.keysym in ("up", "down", "left", "right"):
+            self._move_focus_dir(key.keysym)
         elif key.keysym == "enter":
             self._activate_focused()
         elif key.keysym == "esc":
@@ -510,23 +550,98 @@ class Runtime:
             self.dispatch(self.focusables[self.focus].touch["action"])  # type: ignore[index]
 
     def _move_focus(self, delta: int) -> None:
+        """Linear focus step (encoder/wheel): wraps around the focusable list."""
         if not self.focusables:
             return
-        old = self.focus
-        if old is None:
-            self.focus = 0 if delta > 0 else len(self.focusables) - 1
+        if self.focus is None:
+            self._set_focus(0 if delta > 0 else len(self.focusables) - 1)
         else:
-            self.focus = (old + delta) % len(self.focusables)
-        if old is not None and old != self.focus:
-            self._repaint(self.focusables[old], focused=False)
-        self._repaint(self.focusables[self.focus], focused=True)
+            self._set_focus((self.focus + delta) % len(self.focusables))
 
-    def _repaint(self, region: RegionDef, *, focused: bool) -> None:
-        """Repaint one region, optionally with the focus ring, and blit its box."""
-        assert self.screen is not None
-        self.comp.render_region(self.screen, region.id)
-        if not focused:
+    def _move_focus_dir(self, direction: str) -> None:
+        """Spatial 2D focus move (joystick/arrows): the nearest tile that way.
+
+        From nothing focused, down/right enters at the first tile and up/left at
+        the last. Otherwise pick the focusable whose centre lies in *direction*,
+        preferring ones aligned on the perpendicular axis and nearest; no move
+        when there's nothing that way (grids don't wrap under directional nav).
+        """
+        if not self.focusables:
             return
+        if self.focus is None:
+            self._set_focus(0 if direction in ("down", "right") else len(self.focusables) - 1)
+            return
+        cur = self.focusables[self.focus].rect  # type: ignore[assignment]
+        cx, cy = cur[0] + cur[2] / 2, cur[1] + cur[3] / 2  # type: ignore[index]
+        best: int | None = None
+        best_score: float | None = None
+        for i, region in enumerate(self.focusables):
+            if i == self.focus:
+                continue
+            rx, ry, rw, rh = region.rect  # type: ignore[misc]
+            dx, dy = (rx + rw / 2) - cx, (ry + rh / 2) - cy
+            if direction == "up" and dy < -1:
+                primary, secondary = -dy, abs(dx)
+            elif direction == "down" and dy > 1:
+                primary, secondary = dy, abs(dx)
+            elif direction == "left" and dx < -1:
+                primary, secondary = -dx, abs(dy)
+            elif direction == "right" and dx > 1:
+                primary, secondary = dx, abs(dy)
+            else:
+                continue
+            score = secondary * 2 + primary  # aligned + near wins
+            if best_score is None or score < best_score:
+                best, best_score = i, score
+        if best is not None:
+            self._set_focus(best)
+
+    def _set_focus(self, index: int) -> None:
+        """Update the logical focus index; the panel catches up in :meth:`_refresh_focus`.
+
+        Rendering is deliberately decoupled from input: a held arrow / joystick
+        fires focus moves far faster than the SPI panel can flush, so painting on
+        every event floods the fbtft path and wedges the kernel — even with a
+        single full-width blit per move. We only move the index here and let the
+        loop repaint at a bounded rate, coalescing bursts.
+        """
+        self.focus = index
+        self._nav_at = self._now()
+        self._refresh_focus()
+
+    def _refresh_focus(self, now: float | None = None) -> None:
+        """Repaint the focus ring if it moved and motion has settled (debounced).
+
+        Repaints when nav has been idle for ``FOCUS_SETTLE`` (the burst ended, or
+        it was a single press) or after ``FOCUS_MAX_INTERVAL`` since the last
+        paint (a heartbeat so a continuous hold still advances). The run loop
+        calls this each tick so deferred moves flush without new input.
+        """
+        if self.screen is None or self.modal is not None or self.terminal is not None:
+            return
+        if self.focus == self._shown_focus:
+            return
+        now = self._now() if now is None else now
+        settled = now - self._nav_at >= FOCUS_SETTLE
+        heartbeat = now - self._last_focus_blit >= FOCUS_MAX_INTERVAL
+        if not (settled or heartbeat):
+            return  # mid-burst — wait for it to settle (or the heartbeat)
+        boxes: list[tuple[int, int, int, int]] = []
+        shown = self._shown_focus
+        if shown is not None and shown != self.focus and shown < len(self.focusables):
+            box = self.comp.paint_region(self.screen, self.focusables[shown].id)  # clear old ring
+            if box is not None:
+                boxes.append(box)
+        if self.focus is not None:
+            boxes.append(self._paint_focused(self.focusables[self.focus]))
+        self._blit_bands(boxes)
+        self._shown_focus = self.focus
+        self._last_focus_blit = now
+
+    def _paint_focused(self, region: RegionDef) -> tuple[int, int, int, int]:
+        """Paint *region* + its focus ring into the canvas; return its box."""
+        assert self.screen is not None
+        box = self.comp.paint_region(self.screen, region.id)
         x, y, w, h = region.rect  # type: ignore[misc]  # resolved by the loader
         color = resolve_color(FOCUS_COLOR, self.prefs)
         canvas, t = self.comp.canvas, FOCUS_THICKNESS
@@ -534,21 +649,46 @@ class Runtime:
         canvas.fill_rect(x, y + h - t, w, t, color)
         canvas.fill_rect(x, y, t, h, color)
         canvas.fill_rect(x + w - t, y, t, h, color)
-        self.fb.blit_rect(x, y, w, h, canvas.to_rgb565((x, y, x + w, y + h)))
+        return box if box is not None else (x, y, x + w, y + h)
+
+    def _blit_bands(self, boxes: list[tuple[int, int, int, int]]) -> None:
+        """Push each box as its own full-width, stride-aligned blit.
+
+        Full-width so ``blit_rect`` takes the single-``pwrite`` path (partial
+        width writes per scanline and floods the fbtft SPI path). Per-box rather
+        than one min→max span so a move between distant tiles doesn't blit the
+        whole body — only the two tile-tall bands actually change.
+        """
+        for _left, top, _right, bot in boxes:
+            data = self.comp.canvas.to_rgb565((0, top, layout.PANEL_W, bot))
+            self.fb.blit_rect(0, top, layout.PANEL_W, bot - top, data)
 
     # --- the loop -----------------------------------------------------------------
 
+    RESCAN_INTERVAL = 3.0  # seconds between input-device hotplug rescans
+
     def run(self) -> None:
-        """Poll → dispatch → refresh live bindings → unblank, until stopped."""
+        """Poll → dispatch → flush focus → tick → rescan → unblank, until stopped."""
         self.running = True
+        now = self._now()
+        next_rescan = now + self.RESCAN_INTERVAL
+        next_unblank = now
+        rescan = getattr(self.reader, "rescan", None)
         while self.running:
             for event in self.reader.poll(timeout=TICK):
                 self.handle(event)
+            self._refresh_focus()  # flush any focus move the debounce deferred
             if self.terminal is not None:
                 self.terminal.pump()
             else:
                 self.tick()
-            self.fb.unblank()
+            now = self._now()
+            if rescan is not None and now >= next_rescan:
+                rescan()  # pick up a freshly-paired BT keyboard/mouse
+                next_rescan = now + self.RESCAN_INTERVAL
+            if now >= next_unblank:  # keep the panel awake — but don't poke fbtft every tick
+                self.fb.unblank()
+                next_unblank = now + UNBLANK_INTERVAL
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -565,6 +705,7 @@ def main(argv: list[str] | None = None) -> None:
     logger.info(
         "fb %dx%d, touch=%s buttons=%s", fb.width, fb.height, reader.has_touch, reader.has_buttons
     )
+    from src.fb.bluetooth_panel import bt_action, bt_pair_command
     from src.fb.catalog import category_screen, tool_command, tool_screen
     from src.fb.deck_actions import net_exec, power_exec
     from src.fb.panels import screen_source
@@ -582,6 +723,8 @@ def main(argv: list[str] | None = None) -> None:
         command_source=tool_command,
         power_exec=power_exec,
         net_exec=net_exec,
+        bt_action=bt_action,
+        bt_pair_command=bt_pair_command,
     )
     runtime.show(entry, push=False)
     try:

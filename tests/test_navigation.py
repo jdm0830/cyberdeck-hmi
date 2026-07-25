@@ -158,8 +158,18 @@ async def test_section_get_all_button_visibility_and_offer():
                         "label": "Cat",
                         "type": "submenu",
                         "items": [
-                            {"id": "g1", "label": "G1", "type": "command", "exec": "not_real_cmd_1"},
-                            {"id": "g2", "label": "G2", "type": "command", "exec": "not_real_cmd_2"},
+                            {
+                                "id": "g1",
+                                "label": "G1",
+                                "type": "command",
+                                "exec": "not_real_cmd_1",
+                            },
+                            {
+                                "id": "g2",
+                                "label": "G2",
+                                "type": "command",
+                                "exec": "not_real_cmd_2",
+                            },
                         ],
                     },
                 ],

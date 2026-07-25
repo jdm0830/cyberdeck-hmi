@@ -184,4 +184,8 @@ def screen_source(name: str) -> dict[str, Any] | None:
         return network_screen()
     if name == "clipboard":
         return clipboard_screen()
+    if name == "bluetooth":
+        from src.fb.bluetooth_panel import bluetooth_screen
+
+        return bluetooth_screen()
     return None

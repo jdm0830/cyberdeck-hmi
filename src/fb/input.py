@@ -448,11 +448,12 @@ class InputReader:
         self.keymap = keymap if keymap is not None else dict(DEFAULT_CONTROLLER_MAP)
         self.nav_step = nav_step
         self.pointer_mode = pointer_mode
+        self._controller_name = BUTTONS_NAME
         self._sel = selectors.DefaultSelector()
         self._roles: dict[int, str] = {}
+        self._paths: set[str] = set()  # device paths already registered (hotplug dedup)
         for dev, role in self._device_roles():
-            self._sel.register(dev.fd, selectors.EVENT_READ, data=dev)
-            self._roles[dev.fd] = role
+            self._register(dev, role)
         # touch state (mirrors the daemon's press/release latch, minus gestures)
         self._rx = 0
         self._ry = 0
@@ -472,6 +473,75 @@ class InputReader:
         out += [(d, KEYBOARD) for d in self.keyboards]
         out += [(d, POINTER) for d in self.pointers]
         return out
+
+    def _register(self, dev: Device, role: str) -> None:
+        """Wire one device into the selector + role/path tracking."""
+        self._sel.register(dev.fd, selectors.EVENT_READ, data=dev)
+        self._roles[dev.fd] = role
+        path = getattr(dev, "path", None)
+        if path is not None:
+            self._paths.add(path)
+
+    def _unregister(self, dev: Device) -> None:
+        """Drop a device (disconnected / errored) and close it."""
+        with contextlib.suppress(KeyError):
+            self._sel.unregister(dev.fd)
+        self._roles.pop(dev.fd, None)
+        path = getattr(dev, "path", None)
+        if path is not None:
+            self._paths.discard(path)
+        for bucket in (self.keyboards, self.pointers):
+            if dev in bucket:
+                bucket.remove(dev)
+        if dev is self.touch:
+            self.touch = None
+        if dev is self.controller:
+            self.controller = None
+        with contextlib.suppress(OSError):
+            dev.close()
+
+    def rescan(self, devices: list[Any] | None = None) -> int:
+        """Pick up newly-connected devices (BT keyboard/mouse hotplug).
+
+        Enumerates evdev, skipping paths already registered, and adds any new
+        keyboard/pointer (and touch/controller if still missing). ``devices``
+        injects candidates for tests. Returns how many were added; a cheap
+        no-op when evdev is unavailable. Call periodically from the loop.
+        """
+        if devices is None:
+            try:
+                from evdev import InputDevice, list_devices
+            except ImportError:
+                return 0
+            devices = []
+            for path in sorted(list_devices()):
+                if path in self._paths:
+                    continue
+                with contextlib.suppress(OSError):
+                    devices.append(InputDevice(path))
+        added = 0
+        for dev in devices:
+            if dev.fd in self._roles:  # already registered (dedup by fd)
+                continue
+            role = classify(dev, self._controller_name)
+            if role == KEYBOARD:
+                self.keyboards.append(dev)
+            elif role == POINTER:
+                self.pointers.append(dev)
+            elif role == TOUCH and self.touch is None:
+                self.touch = dev
+            elif role == CONTROLLER and self.controller is None:
+                self.controller = dev
+            else:
+                path = getattr(dev, "path", None)
+                if path is not None:
+                    self._paths.add(path)  # remember so we don't re-open it each scan
+                with contextlib.suppress(OSError):
+                    dev.close()
+                continue
+            self._register(dev, role)
+            added += 1
+        return added
 
     @classmethod
     def open(
@@ -498,7 +568,7 @@ class InputReader:
             else:
                 with contextlib.suppress(OSError):
                     dev.close()
-        return cls(
+        reader = cls(
             touch=touch,
             controller=controller,
             keyboards=keyboards,
@@ -506,6 +576,8 @@ class InputReader:
             cal_path=cal_path,
             size=size,
         )
+        reader._controller_name = controller_name
+        return reader
 
     @property
     def has_touch(self) -> bool:
@@ -526,11 +598,14 @@ class InputReader:
         out: list[Event] = []
         for key, _mask in self._sel.select(timeout):
             dev = key.data
-            role = self._roles[key.fd]
+            role = self._roles.get(key.fd)
+            if role is None:
+                continue
             try:
                 events = list(dev.read())
             except OSError:
-                events = []
+                self._unregister(dev)  # device gone (BT disconnect) — drop it
+                continue
             if role == TOUCH:
                 out.extend(self._touch_events(events))
             elif role == CONTROLLER:

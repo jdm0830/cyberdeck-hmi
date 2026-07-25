@@ -7,7 +7,7 @@ from src.fb import providers
 
 def test_default_providers_cover_the_statusbar_keys() -> None:
     p = providers.default_providers()
-    assert set(p) == {"clock", "net", "netstate", "batt", "clipcount", "jobs"}
+    assert set(p) == {"clock", "net", "netstate", "batt", "clipcount", "jobs", "bt"}
     assert all(isinstance(fn(), str) for fn in p.values())  # none raise
 
 

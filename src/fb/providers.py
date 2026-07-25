@@ -85,6 +85,16 @@ def _jobs() -> str:
     return ""
 
 
+def _bt() -> str:
+    """'on' when a Bluetooth device is connected (drives the status-bar icon)."""
+    try:
+        from src.services import bluetooth as bt
+
+        return "on" if bt.connected_macs() else ""
+    except Exception:  # noqa: BLE001 — no adapter / bluetoothctl absent → no icon
+        return ""
+
+
 def default_providers() -> dict[str, Provider]:
     """Status-bar providers: netstate drives the icon; the rest fill text slots."""
     return {
@@ -94,4 +104,5 @@ def default_providers() -> dict[str, Provider]:
         "batt": _batt,
         "clipcount": _clipcount,
         "jobs": _jobs,
+        "bt": _bt,
     }

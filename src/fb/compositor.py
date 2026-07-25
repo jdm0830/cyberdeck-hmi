@@ -95,6 +95,23 @@ class Compositor:
         left, top, right, bottom = box
         self.fb.blit_rect(left, top, right - left, bottom - top, self.canvas.to_rgb565(box))
 
+    def paint_region(self, screen: ScreenDef, region_id: str) -> Box | None:
+        """Repaint *region_id*'s box into the canvas **without** blitting.
+
+        Returns the clipped box (or None if off-canvas). The caller pushes pixels
+        itself — used for focus moves, which coalesce several regions into one
+        full-width blit (partial-width blits at nav-autorepeat rates flood the
+        fbtft SPI path and wedge the kernel).
+        """
+        region = next((r for r in screen.regions if r.id == region_id), None)
+        if region is None:
+            raise ValueError(f"screen '{screen.id}': no region '{region_id}'")
+        box = _intersect(_rect_box(region), self._bounds())
+        if box is None:
+            return None
+        self._paint(screen, box)
+        return box
+
     def render_region(self, screen: ScreenDef, region_id: str) -> None:
         """Dirty update: repaint *region_id*'s box and ``blit_rect`` only it.
 

@@ -17,3 +17,4 @@ items:
   - { id: jobs, label: "⚒ Jobs", action: "set:jobs" }
   - { id: saver, label: "☂ Screensaver", action: "set:screensaver" }
   - { id: input, label: "⌨ Input", action: "set:input" }
+  - { id: bluetooth, label: "✷ Bluetooth", action: "screen:bluetooth" }

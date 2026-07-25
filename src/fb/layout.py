@@ -179,10 +179,13 @@ def build_statusbar(values: dict[str, str]) -> list[dict[str, Any]]:
     segs: list[dict[str, Any]] = [
         _sb_icon("sb-net", "wifi", MARGIN, state="{netstate}", action="screen:network", frames=3),
     ]
+    lx = MARGIN + ic + 2  # left cursor after the network icon
+    if values.get("bt"):  # a connected Bluetooth device — tap to open the BT page
+        segs.append(_sb_icon("sb-bt", "bluetooth", lx, action="screen:bluetooth"))
+        lx += ic + 2
     if values.get("batt"):
-        bx = MARGIN + ic + 2
-        segs.append(_sb_icon("sb-bat-icon", "battery", bx))
-        segs.append(_sb_text("sb-bat", "{batt}", bx + ic + 2, 40, "left", 10))
+        segs.append(_sb_icon("sb-bat-icon", "battery", lx))
+        segs.append(_sb_text("sb-bat", "{batt}", lx + ic + 2, 40, "left", 10))
 
     # right cluster: clock (always), then jobs, then clipboard — packed leftward
     rx = PANEL_W - MARGIN

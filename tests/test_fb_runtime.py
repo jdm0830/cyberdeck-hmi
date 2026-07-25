@@ -86,6 +86,47 @@ def test_net_confirm_runs_exec() -> None:
     assert net == ["hotspot"]
 
 
+def test_bt_connect_reshows_rebuilt_screen() -> None:
+    built = {
+        "id": "bluetooth",
+        "background": "bg",
+        "chrome": {"kind": "standard", "title": "BLUETOOTH"},
+        "regions": [
+            {"id": "c", "rect": ["BODY_X", "BODY_Y", "BODY_W", "BODY_H"], "fill": "surface"}
+        ],
+    }
+    seen: list[str] = []
+
+    def bt_action(rest: str) -> dict | None:
+        seen.append(rest)
+        return built
+
+    rt = Runtime(FakeFB(), FakeReader(), screens_dir=SCREENS, bt_action=bt_action)
+    rt.show(SCREENS / "menu.yaml", push=False)
+    blits = rt.fb.full_blits
+    rt.dispatch("bt:connect:AA:BB:CC:DD:EE:01")
+    assert seen == ["connect:AA:BB:CC:DD:EE:01"]
+    assert rt.screen is not None and rt.screen.id == "bluetooth"
+    assert rt.fb.full_blits > blits  # repainted in place
+    assert rt.history == []  # a refresh, not a push
+
+
+def test_bt_pair_opens_terminal() -> None:
+    rt = Runtime(
+        FakeFB(),
+        FakeReader(),
+        screens_dir=SCREENS,
+        bt_pair_command=lambda mac: f"echo pairing {mac}",
+    )
+    rt.show(SCREENS / "menu.yaml", push=False)
+    rt.dispatch("bt:pair:AA:BB:CC:DD:EE:02")
+    try:
+        assert rt.terminal is not None and rt.terminal.frame.id == "terminal"
+    finally:
+        if rt.terminal is not None:
+            rt.terminal.close()
+
+
 def test_soft_zero_is_back() -> None:
     from src.fb.input import Soft, TouchTap
 
@@ -136,33 +177,71 @@ def test_esc_at_root_is_noop(runtime: Runtime) -> None:
     assert runtime.screen.id == "menu"
 
 
-def test_focus_cycle_and_enter(runtime: Runtime) -> None:
-    from src.fb import layout
-
-    # Derive the menu's 2x3 tile geometry from the tokens so a layout bump
-    # (e.g. a taller status bar) recomputes here instead of breaking the test.
-    tile_w = (layout.BODY_W - layout.GAP) // 2
-    tile_h = (layout.ROOT_BODY_H - 2 * layout.GAP) // 3
-    col1_x = layout.MARGIN + tile_w + layout.GAP
-    welcome_rect = (layout.MARGIN, layout.ROOT_BODY_Y, tile_w, tile_h)  # top-left tile
-    explore_rect = (col1_x, layout.ROOT_BODY_Y, tile_w, tile_h)  # top-right tile
-    runtime.handle(Nav("down"))  # focus tile-welcome
-    assert runtime.focus == 0
-    assert runtime.fb.rect_blits[-1] == welcome_rect
-    runtime.handle(Nav("down"))  # focus tile-explore
+def test_focus_directional_nav_and_select(runtime: Runtime) -> None:
+    # Menu tiles by (y, x): 0 welcome(TL) 1 explore(TR) 2 controls(ML)
+    # 3 netmodes(MR) 4 settings(BL) 5 power(BR).
+    runtime.handle(Nav("down"))  # nothing focused → enter at the first tile
+    assert runtime.focus == 0  # welcome (top-left)
+    runtime.handle(Nav("right"))  # → explore (top-right)
     assert runtime.focus == 1
-    # old region repainted (no ring) + new region repainted then ringed
-    assert runtime.fb.rect_blits[-3:] == [welcome_rect, explore_rect, explore_rect]
+    runtime.handle(Nav("down"))  # → netmodes (middle-right)
+    assert runtime.focus == 3
+    runtime.handle(Nav("left"))  # → controls (middle-left)
+    assert runtime.focus == 2
     runtime.handle(Select())
-    assert runtime.screen.id == "explore"
+    assert runtime.screen.id == "controls"
     assert runtime.focus is None  # focus resets on navigation
 
 
-def test_focus_wraps_and_up_starts_at_end(runtime: Runtime) -> None:
+def test_directional_nav_does_not_wrap(runtime: Runtime) -> None:
+    runtime.handle(Nav("down"))  # focus welcome (top-left)
+    runtime.handle(Nav("up"))  # nothing above → no move
+    assert runtime.focus == 0
+
+
+def test_up_from_nothing_enters_at_last(runtime: Runtime) -> None:
     runtime.handle(Nav("up"))
     assert runtime.focus == len(runtime.focusables) - 1
-    runtime.handle(Nav("down"))
+
+
+def test_scroll_cycles_linearly_and_wraps(runtime: Runtime) -> None:
+    from src.fb.input import Scroll
+
+    runtime.handle(Scroll(-1))  # wheel down = next; from nothing → first
     assert runtime.focus == 0
+    runtime.handle(Scroll(1))  # wheel up past the start wraps to the last
+    assert runtime.focus == len(runtime.focusables) - 1
+
+
+def test_focus_repaints_are_rate_limited() -> None:
+    # A burst of nav (keyboard autorepeat / held joystick) must coalesce: painting
+    # every event floods the SPI panel and wedges the kernel.
+    clock = [1000.0]
+    rt = Runtime(FakeFB(), FakeReader(), screens_dir=SCREENS, time_fn=lambda: clock[0])
+    rt.show(SCREENS / "menu.yaml", push=False)
+    base = len(rt.fb.rect_blits)
+    rt.handle(Nav("down"))  # first move → repaints
+    rt.handle(Nav("down"))  # same instant → deferred by the rate limit
+    rt.handle(Nav("down"))  # deferred
+    assert len(rt.fb.rect_blits) - base == 1  # burst coalesced to one repaint (new tile only)
+    assert rt.focus != rt._shown_focus  # the index ran ahead of the panel
+    clock[0] += 0.2  # time passes → the loop flush catches up
+    rt._refresh_focus()
+    # flush repaints the old + new tile (2 per-tile bands) → 1 + 2 total
+    assert len(rt.fb.rect_blits) - base == 3
+    assert rt.focus == rt._shown_focus
+
+
+def test_focus_blits_are_full_width(runtime: Runtime) -> None:
+    from src.fb import layout
+
+    runtime.handle(Nav("down"))
+    runtime.handle(Nav("down"))  # a move that repaints old + new tiles
+    assert runtime.fb.rect_blits, "expected focus-move blits"
+    for x, _y, w, _h in runtime.fb.rect_blits:
+        assert x == 0 and w == layout.PANEL_W, (
+            f"non-stride focus blit {(x, w)} risks the fbtft wedge"
+        )
 
 
 def test_enter_without_focus_is_noop(runtime: Runtime) -> None:
@@ -195,7 +274,7 @@ def test_run_loop_polls_and_unblanks(runtime: Runtime) -> None:
     runtime.reader = StopAfter(runtime)
     runtime.run()
     assert runtime.screen.id == "explore"
-    assert runtime.fb.unblanks == 3
+    assert runtime.fb.unblanks >= 1  # unblank is throttled (not every tick), but fires
 
 
 def test_all_placeholder_screens_load_and_render() -> None:
