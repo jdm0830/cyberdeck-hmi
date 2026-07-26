@@ -1282,3 +1282,78 @@ def test_screensaver_hides_a_running_terminal_but_keeps_draining_it() -> None:
     finally:
         if rt.terminal is not None:
             rt.terminal.close()
+
+
+# ── CONTROLS toggles (C2) ────────────────────────────────────────────────────
+
+
+def _ctl_runtime(result: object = "screen") -> tuple[Runtime, list]:
+    """A runtime whose ctl_action records the op; ``result=None`` = can't do it."""
+    from src.fb.panels import controls_screen
+
+    calls: list = []
+
+    def ctl(op: str):
+        calls.append(op)
+        return controls_screen() if result == "screen" else None
+
+    rt = Runtime(FakeFB(), FakeReader(), screens_dir=SCREENS, ctl_action=ctl)
+    rt.show(SCREENS / "menu.yaml", push=False)
+    return rt, calls
+
+
+def test_wifi_asks_before_it_drops_the_link() -> None:
+    """It can cut the link the deck is deployed over — that deserves a question."""
+    rt, calls = _ctl_runtime()
+    rt.dispatch("ctl:wifi")
+    assert rt.modal is not None and calls == []  # nothing done yet
+    rt.close_modal(True)
+    assert calls == ["wifi"]
+
+
+def test_cancelling_wifi_leaves_the_radio_alone() -> None:
+    rt, calls = _ctl_runtime()
+    rt.dispatch("ctl:wifi")
+    rt.close_modal(False)
+    assert calls == []
+
+
+def test_airplane_asks_too() -> None:
+    """It blocks every radio at once, which is how a deck strands itself."""
+    rt, calls = _ctl_runtime()
+    rt.dispatch("ctl:airplane")
+    assert rt.modal is not None
+    rt.close_modal(True)
+    assert calls == ["airplane"]
+
+
+@pytest.mark.parametrize("op", ["bluetooth", "volume"])
+def test_the_harmless_toggles_are_one_tap(op: str) -> None:
+    """A confirm on every control turns the page into a dialog box."""
+    rt, calls = _ctl_runtime()
+    rt.dispatch(f"ctl:{op}")
+    assert rt.modal is None
+    assert calls == [op]
+
+
+def test_a_control_this_deck_cannot_do_says_so() -> None:
+    """Silence would leave a tile that looks live and does nothing."""
+    rt, calls = _ctl_runtime(result=None)
+    rt.dispatch("ctl:volume")
+    assert calls == ["volume"]
+    ids = {r.id for r in rt.modal.regions}
+    assert "modal-confirm" in ids and "modal-cancel" not in ids  # an alert, nothing to cancel
+
+
+def test_a_toggle_repaints_controls_with_what_it_reached() -> None:
+    rt, _ = _ctl_runtime()
+    rt.dispatch("ctl:bluetooth")
+    assert rt.screen is not None and rt.screen.id == "controls"
+
+
+def test_an_unwired_ctl_action_is_inert_not_fatal() -> None:
+    """Every other injected hook degrades this way; ctl must not be the exception."""
+    rt = Runtime(FakeFB(), FakeReader(), screens_dir=SCREENS)
+    rt.show(SCREENS / "menu.yaml", push=False)
+    rt.dispatch("ctl:bluetooth")  # no ctl_action wired
+    assert rt.modal is None

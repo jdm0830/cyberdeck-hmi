@@ -8,9 +8,9 @@ layer as the Textual UI — :mod:`src.services.quick_controls` and
 :mod:`src.services.netinfo` — and snapshot it at build time; navigating back into
 a screen rebuilds it, so state is always current.
 
-Actions here are intentionally inert for now (``ctl:*`` toggles fire but the host
-doesn't execute them yet): flipping a radio from the panel would, e.g., drop the
-deck's own Wi-Fi. State is shown; wiring the toggles is a deliberate later step.
+``ctl:*`` toggles are live (:func:`ctl_action`). Flipping a radio from the panel
+really can drop the deck's own Wi-Fi, so the runtime puts a confirm in front of
+the two that reach the link the deck is administered over — Wi-Fi and airplane.
 """
 
 from __future__ import annotations
@@ -174,6 +174,45 @@ def clipboard_screen() -> dict[str, Any]:
         ],
         "items": items,
     }
+
+
+VOLUME_STEP = 10
+
+
+def ctl_action(op: str) -> dict[str, Any] | None:
+    """Apply a CONTROLS toggle, returning the rebuilt screen — ``None`` if it
+    couldn't act.
+
+    ``None`` is the "this deck can't do that" signal the runtime turns into an
+    alert, and it is not hypothetical: ``volume_backend()`` reports ``amixer``
+    whenever the *binary* exists, so a deck with no soundcard claims a mixer it
+    cannot attach to. Better a visible "not available" than a control that looks
+    live and silently does nothing.
+
+    Radios read as ``blocked``, so toggling one is ``set_radio(on=blocked)``.
+    """
+    from src.services import quick_controls as qc
+
+    if op in ("wifi", "bluetooth"):
+        blocked = qc.radio_states().get(op)
+        if blocked is None or not qc.set_radio(op, on=blocked):
+            return None
+    elif op == "airplane":
+        engaged = qc.airplane_engaged(qc.radio_states())
+        if engaged is None or not qc.set_airplane(not engaged):
+            return None
+    elif op == "volume":
+        current = qc.get_volume()
+        if current is None:
+            return None
+        # Step up and wrap, because a tile is one button: there is nowhere to
+        # put "down" until this grows into a slider.
+        nxt = 0 if current >= 100 else min(100, current + VOLUME_STEP)
+        if not qc.set_volume(nxt):
+            return None
+    else:
+        return None
+    return controls_screen()
 
 
 def screen_source(name: str) -> dict[str, Any] | None:
