@@ -4,6 +4,10 @@ Single source of truth for what's left. Supersedes the scattered plans
 (`fb-hmi-next.md` = Phases 1–5 origin, `fb-hmi-terminal.md` = terminal handoff,
 `fb-input.md` = input architecture). Update this as tracks close.
 
+**Picking the work back up? Read `docs/fb-next-session.md` first** — it carries
+the live queue (the terminal-Esc bug, command editing, the boot animation) plus
+the gotchas that cost time.
+
 ## Finish line (definition of done)
 
 The deck **boots straight into the fb HMI**; every screen works on glass; tools
@@ -132,7 +136,9 @@ Back (soft-key 1 does the same):
     `fb-hmi.service` therefore uses `Wants=deck-input.service` with **no
     `After=`**. The underlying `deck-input.service` bug is in the a7s-cyberdeck
     project and is still unfixed — buttons don't auto-start on boot either.
-- **E2.** ⛔ Reboot test with user watching: boots into HMI, input works, idle → rain.
+- **E2.** ⛔ Reboot test with user watching. *(Partly earned: on 2026-07-26 the
+  user confirmed the HMI up and the screensaver tripping on glass — but via a
+  manual start, not an actual reboot.)*
 - **E3.** ⛔ Retire fbterm from the boot path; update `deploy/README.md` + memory.
 - Done-criteria = the finish line above.
 
