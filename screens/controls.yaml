@@ -1,0 +1,11 @@
+# CyberDeck fb HMI — "CONTROLS" screen. Standard chrome (status bar, title,
+# bottom-bar Back); the content region fills the body for real widgets later.
+# All geometry is layout tokens (src/fb/layout.py).
+id: controls
+background: bg
+chrome: { kind: standard, title: "CONTROLS", accent: text }
+regions:
+  - id: content
+    rect: [BODY_X, BODY_Y, BODY_W, BODY_H]
+    z: 0
+    fill: surface

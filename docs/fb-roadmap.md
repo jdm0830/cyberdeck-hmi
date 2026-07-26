@@ -1,0 +1,200 @@
+# fb HMI — consolidated roadmap to the finish line
+
+Single source of truth for what's left. Supersedes the scattered plans
+(`fb-hmi-next.md` = Phases 1–5 origin, `fb-hmi-terminal.md` = terminal handoff,
+`fb-input.md` = input architecture). Update this as tracks close.
+
+**Picking the work back up? Read `docs/fb-next-session.md` first** — it carries
+the live queue plus the gotchas that cost time.
+
+## Finish line (definition of done)
+
+The deck **boots straight into the fb HMI**; every screen works on glass; tools
+run in the fb terminal with real keyboard/joystick/button input; all actions
+(power, controls, settings) actually execute; **fbterm + Textual are retired**
+from the boot path (Textual kept present-but-disabled as documented fallback).
+
+## Status snapshot (2026-07-26)
+
+| Area | State |
+|---|---|
+| Engine / config / compositor / input(v1) / runtime (M1, P1–3) | ✅ done |
+| Screens + pagination + icons + live status bar (Phase 4a–4d) | ✅ done, on glass |
+| **Terminal** (PTY + pyte VT, framed by Back) | ✅ renders, full ANSI colour, 45×12, **crash fixed**, touch works; bare Esc backs out, `Ctrl+[` sends a literal ESC |
+| **Command editor + on-screen keyboard** (B3) | ✅ built (`src/fb/editline.py`); `run:` edits before it spawns, line remembered per tool |
+| **Boot splash** (rain over startup) | ✅ built (`screensaver.play_boot_splash`), skippable, `prefs.boot_splash` |
+| **Touch calibration** (`fb_touch_calibrate.py`) | ✅ built + calibrated on glass |
+| **Input — host intent library** (A1: touch/controller/keyboard/pointer → intents) | ✅ built + tested (`src/fb/input.py`); keyboard→PTY (B1) wired |
+| **Input — daemon + firmware** (A2/A3: serial protocol v2, uinput kbd+mouse) | ✅ code done in `a7s-cyberdeck/input/` (uncommitted); **deploy pending** (laptop flash + daemon swap, jointly) |
+| **Deck actions** (C: power exec, net modes, soft-keys) | ✅ wired behind confirms (`deck_actions.py`) |
+| **Bluetooth page** (H: scan/pair/connect, status-bar rune) | ✅ paired + connected a BT keyboard on glass |
+| **Settings sub-screens** (all 8 + live edits) | ✅ built (`src/fb/settings_panels.py`); **on-glass pass pending** |
+| **Screensaver** (D1: idle → rain/Jack, dim, wake) | ✅ built (`src/fb/screensaver.py`), driven by `prefs.screensaver` |
+| **Background jobs** (BG detach, reattach, Jobs page) | ✅ built; a long scan no longer pins the panel |
+| CONTROLS quick toggles (`ctl:*`) | ⛔ live state shown, toggles still inert (→ Track C2) |
+| Phase 5 cutover (`fb-hmi.service`, retire fbterm) | ⛔ not started |
+
+Pushed to PR #2: terminal + calibration (`fbecf30`, `3f7e417`), input docs
+(`87c704c`), A1 intent library (`fc90e02`), deck actions C (`0e61776`),
+Bluetooth + input hardening (`90879ad`).
+a7s A2/A3 firmware/daemon: uncommitted (local-only repo, deploy-gated).
+
+## Settings pages — the contract
+
+`screens/settings.yaml` tiles fire `screen:<page>`; `panels.screen_source`
+delegates unknown names to `settings_panels.settings_screen`, so a page is built
+from live state on every visit and Back/history work unchanged. **Editing** a
+value is `set:<page>:<op>[:<arg>]` → `Runtime._handle_set`:
+
+1. `settings_command(rest)` claims ops that need a real terminal (tailscale auth);
+2. otherwise `settings_action(rest)` mutates the store and returns the page
+   rebuilt, which `_reshow` repaints **preserving page + focus** (so cycling a
+   binding on page 3 of the input map doesn't jump back to page 1);
+3. a `theme:` op additionally makes the runtime re-read `fb-colors.json`, so a
+   palette change lands on the same frame.
+
+Every edit persists immediately — there is no Save button and therefore no way
+to leave a page with unsaved changes. All eight pages write the same stores the
+Textual UI reads (`prefs.json`, `theme.json`, `input-map.json`, backlight sysfs),
+so the two UIs can't disagree.
+
+## Remaining tracks
+
+### Track A — Unified input (the big new one) — see `fb-input.md`
+- **A1. Host intent library** (`src/fb/input.py`): touch + keyboard + mouse →
+  `Key/Nav/Scroll/Select/Back/Soft/Pointer`; joystick mode per screen; config-
+  driven keycode map. *Deck-independent, unit-testable.* Lands `Key→PTY` for any
+  keyboard immediately. **← recommended first build.**
+- **A2. A7S daemon + protocol** (`a7s-cyberdeck/input/`): extend `Bn:D/U` → 8
+  buttons + `E:+/-` + `J:x,y`; daemon emits uinput **keyboard + mouse**; bindings
+  via `input-map.json` (hot-reload).
+- **A3. RP2040 firmware v2** (`code_deck.py`): report the full control set.
+- **A4. (optional, later)** SWD tap + OpenOCD for SBC-side reflash.
+- Done-criteria: buttons=Soft/Select/Back, encoder=Scroll, joystick=Nav on glass;
+  a keyboard types into the terminal.
+
+### Track B — Terminal completion — see `fb-hmi-terminal.md`
+- **B1. Keyboard → PTY**: ✅ `Key` intents reach `TerminalController.send()`. The
+  one key the HMI keeps is a **bare Esc**, which backs out of the terminal — with
+  a keyboard attached there was otherwise no way out at all (Back is touch, the
+  controller's B, or soft-key 0). A literal ESC for vim/less/htop is `Ctrl+[`,
+  which the existing control-combo path already renders as `0x1b`; the bottom bar
+  advertises both (`terminal.KEY_HINT`). Modified Esc still passes through.
+- **B2. Scrollback**: `pyte.HistoryScreen` + `Nav`/`Scroll` to move through it. ⛔
+- **B3. On-screen keyboard**: ✅ `src/fb/editline.py` — a full line editor with a
+  three-layer keyboard (all of printable ASCII, enforced by a test). It is built
+  as an ordinary *screen*, not a special input mode: keys are regions carrying
+  `ed:` touch actions, so hit-testing, the focus ring and D-pad navigation all
+  come from machinery that already existed. A real keyboard types into the same
+  buffer, with left/right moving the caret rather than the focus ring.
+  - `run:<cat>:<tool>` now opens it prefilled instead of spawning straight away —
+    a catalogue command is a starting point, and `nmap` with no target is useless
+    on a deck. RUN starts focused, so an argument-free tool is still one press.
+  - The edited line is remembered per tool in
+    `src/services/command_history.py` (separate from `prefs.json`: it's a usage
+    trail naming hosts, not a setting) and prefills the field next time.
+  - `EditSession.on_submit` is a plain callback, so the same editor is what a
+    host prompt or a passphrase entry will use.
+- Done-criteria: an interactive tool (htop) is usable; a capture tool scrolls.
+
+### Track C — Wire the stubbed actions
+- **C1. Power**: ✅ wired (`deck_actions.power_exec`, behind a confirm modal).
+- **C2. Controls**: quick-controls toggles (`ctl:wifi` / `ctl:bluetooth` /
+  `ctl:airplane` / `ctl:volume`) still fall through to `on_action` (None on the
+  deck → logged). `panels.controls_screen` already shows live radio state; what's
+  missing is the dispatch branch + a confirm for the ones that can drop the deck's
+  own link. **← the last inert surface in the HMI.**
+- **C3. Settings**: ✅ all eight pages built and wired (see the contract above);
+  theme writes `theme.json` + `fb-colors.json` and applies live, brightness steps
+  the backlight, clock/screensaver write `prefs.json`, the input map hot-reloads.
+  Remaining: one on-glass pass (read-only backlight and `/etc/cyberdeck` writes
+  behave differently as root on the deck than in dev).
+- Done-criteria: every tap on every screen does the real thing, not a log line.
+
+### Track D — Content polish
+- **D1. Idle → Jack**: ✅ `src/fb/screensaver.py`. The rain renderer moved out of
+  `deploy/fb_matrix.py` into `RainField` (the demo now imports it, so there's one
+  copy); `Screensaver` is the controller the run loop drives. `prefs.screensaver`
+  picks the mode (`matrix` = full-screen rain, `skull` = rain through the Jack
+  cutout from `assets/jack.png`, `off` = disabled), the idle delay and the dim
+  level — the same pref the Textual `IdleWatcher` reads. Any input wakes it and
+  **that event is swallowed**, so the tap that wakes the deck can't also fire a
+  tile. Frames are capped at `screensaver.FPS` (10) and pushed as full-frame
+  blits — the safe write shape for fbtft.
+- **D3. Boot splash**: ✅ `screensaver.play_boot_splash` runs the same rain once,
+  at full brightness, over the gap between the HMI starting and its first screen.
+  `prefs.boot_splash` (mode + seconds, edited on the Screensaver settings page)
+  gates it; **any input skips it** on the next frame. Two things it must keep
+  doing: the field is seeded `warm` (a cold grid never fills inside two seconds,
+  and pre-*stepping* it would just move the black panel time around), and it
+  paces itself with its own sleep rather than trusting `InputReader.poll` to
+  block — `poll` returns instantly when no device is registered, which at boot is
+  likely, and an unpaced full-frame loop is the fbtft flood that hangs the kernel.
+- **D2. Sweep** for any screen action / value still pointing at Textual-era code.
+
+### Track F — Background jobs (new, done)
+A tool used to own the panel until it finished: **Back kills it**, so a ten-minute
+scan meant staring at the deck. Now the terminal's bottom bar has **BG** beside
+Back (soft-key 1 does the same):
+
+- BG detaches the run — the `TerminalController` stays alive and the loop keeps
+  pumping it, so the PTY and the VT emulator advance off-panel.
+- The Jobs settings page lists detached runs (`run`/`done` badge); tapping one
+  **reattaches** it, which is how you read the output of a scan you walked away
+  from. Back inside kills and forgets it, so you always see what you're ending.
+- Detached runs are keyed by a job id, not a pid: a finished job stays listed
+  (its output is still readable) long after the kernel could have reused its pid.
+- Capped at `runtime.MAX_BACKGROUND` (4) — each holds a PTY fd — and the status
+  bar's jobs count spans both detached terminals and the `run_detached` registry.
+
+### Track E — Phase 5 cutover (needs user, on glass)
+- **E1.** ✅ `deploy/fb-hmi.service` — installed and enabled on the deck,
+  `cyberdeck-tui.service` disabled (file kept as the documented fallback).
+  `ExecStartPre` does **both** required steps (unbind fbcon **and** prime fb0
+  with a direct `dd` write; either alone still hangs this bit-banged fbtft
+  panel), `ExecStopPost` blacks the panel so a stale last frame can't masquerade
+  as a live UI, `Restart=on-failure`. No tty plumbing: the HMI owns `/dev/fb0`
+  and evdev directly, unlike the fbterm-based Textual unit.
+  - **Boot-cycle gotcha that cost a session:** `deck-input.service` declares
+    both `WantedBy=multi-user.target` and `After=multi-user.target`.
+    `cyberdeck-tui.service` had `After=deck-input.service`, closing the loop —
+    systemd "resolves" it by **silently deleting the UI's start job**, which is
+    why nothing came up on boot (`journalctl -b | grep "ordering cycle"`).
+    `fb-hmi.service` therefore uses `Wants=deck-input.service` with **no
+    `After=`**. The underlying `deck-input.service` bug is in the a7s-cyberdeck
+    project and is still unfixed — buttons don't auto-start on boot either.
+- **E2.** ⛔ Reboot test with user watching. *(Partly earned: on 2026-07-26 the
+  user confirmed the HMI up and the screensaver tripping on glass — but via a
+  manual start, not an actual reboot.)*
+- **E3.** ⛔ Retire fbterm from the boot path; update `deploy/README.md` + memory.
+- Done-criteria = the finish line above.
+
+**Panel-power red herring:** `FBIOBLANK` returns `EINVAL` on this driver and
+`/sys/class/graphics/fb0/blank` is stuck at `4` (POWERDOWN) — yet direct writes
+paint fine. `FrameBuffer.unblank()` wraps the ioctl in
+`contextlib.suppress(OSError)`, so it is a **silent no-op on this panel**. A dark
+panel here means *nothing is running*, not that the panel slept; don't chase the
+blank flag.
+
+## Dependency order
+
+```
+A1 ─┬─► B1 ─► B3 (done) ─► B2 (scrollback, open)
+    └─► (A2 ─► A3 in a7s-cyberdeck, parallel)
+C2        ── independent, can land anytime (C1/C3 done)
+D2        ── independent (D1, D3, F done)
+E (cutover) ── LAST; needs A1+B1, C*, and a green on-glass pass
+```
+
+## Immediate next actions (this repo, deck-independent)
+1. **C2 controls toggles** — the last surface that only logs; small, and it
+   closes Track C.
+2. **B2 scrollback** — the last piece of Track B.
+3. **On-glass pass** for settings + screensaver + BG jobs + the new editor and
+   boot splash, then **E**.
+
+Cadence (unchanged): tests + ruff + preview per step; batch ONE on-glass confirm
+per chunk; keep Textual bootable until E signs off. **On-glass gotchas:** fb0
+persists last frame (repaint on exit); high-frequency partial-width blits wedge
+the fbtft kernel — keep frequent repaints full-width (see
+`error:fbtft-partial-blit-wedge`).

@@ -1,0 +1,21 @@
+# CyberDeck fb HMI — Settings. Paginated grid of the TUI settings items with
+# their icons. Every entry opens a page built by src/fb/settings_panels.py
+# (screen:<name> -> panels.screen_source); editing a value inside a page fires
+# set:<page>:<op>. Nav chrome (9 items over 2 pages). Geometry from tokens.
+id: settings
+background: bg
+chrome: { kind: nav, title: "SETTINGS", accent: accent }
+regions:
+  - id: grid
+    rect: [BODY_X, BODY_Y, BODY_W, BODY_H]
+    grid: { columns: GRID_COLS, rows: GRID_ROWS, gap: GAP, tile_fill: surface, tile_color: text, text_size: 13 }
+items:
+  - { id: sysinfo, label: "▦ System Info", action: "screen:sysinfo" }
+  - { id: display, label: "☀ Display", action: "screen:display" }
+  - { id: clock, label: "◷ Clock", action: "screen:clock" }
+  - { id: theme, label: "◈ Theme", action: "screen:theme" }
+  - { id: vpn, label: "⌘ VPN", action: "screen:vpn" }
+  - { id: jobs, label: "⚒ Jobs", action: "screen:jobs" }
+  - { id: saver, label: "☂ Screensaver", action: "screen:screensaver" }
+  - { id: input, label: "⌨ Input", action: "screen:input" }
+  - { id: bluetooth, label: "✷ Bluetooth", action: "screen:bluetooth" }

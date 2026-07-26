@@ -86,7 +86,7 @@ class SettingsScreen(DeckScreen):
         self._dirty = False
 
     def compose_content(self) -> ComposeResult:
-        yield Static("⌨  Input Device — Elite-C (A5E)", id="settings-header")
+        yield Static("🎛  Input Device — Elite-C (A5E)", id="settings-header")
         with VerticalScroll(id="settings-scroll"):
             yield Static(
                 "USB-HID gamepad, auto-detected by cyberdeck-inputd. Hot-reloads on save.",

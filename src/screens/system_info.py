@@ -9,12 +9,14 @@ the snapshot is taken once when the screen opens and again on the Refresh button
 from __future__ import annotations
 
 import contextlib
+import socket
 
 from textual.app import ComposeResult
 from textual.containers import Horizontal, VerticalScroll
 from textual.css.query import NoMatches
 from textual.widgets import Button, Static
 
+from ..copyable import span
 from ..services import system_stats as stats
 from ._base import DeckScreen
 
@@ -76,6 +78,13 @@ class SystemInfoScreen(DeckScreen):
 
     def _render_body(self, snap: stats.Snapshot, pct: dict[str, float]) -> str:
         lines: list[str] = []
+        try:
+            hostname = socket.gethostname()
+        except OSError:
+            hostname = ""
+        if hostname:
+            # Forced hostname kind so a dot-less name is still tap-to-copy.
+            lines.append(f"[b]Host[/b]  {span(hostname, 'hostname')}")
         lines.append(f"[b $accent]{snap.model}[/]")
         freq = ""
         if snap.freqs_mhz:

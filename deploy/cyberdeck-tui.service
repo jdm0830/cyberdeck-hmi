@@ -1,6 +1,6 @@
 [Unit]
 Description=CyberDeckOS TUI (self-detecting launcher: panel/desktop/bare, tty1)
-After=systemd-user-sessions.service cyberdeck-input.service
+After=systemd-user-sessions.service deck-input.service
 # Take tty1 from the login getty.
 Conflicts=getty@tty1.service
 After=getty@tty1.service
@@ -15,6 +15,13 @@ StandardError=journal
 TTYPath=/dev/tty1
 TTYReset=yes
 TTYVHangup=yes
+# On the bit-banged (spi-gpio) fbtft panel, fbterm's mmap render path deadlocks
+# in fb_deferred_io_mkwrite (blank panel, D-state) unless two things happen first:
+#   1. Unbind the kernel console (fbcon) from the fb so it doesn't co-drive defio.
+#   2. Prime the framebuffer with a plain write() — a fresh/unprimed defio buffer
+#      hangs on the first mmap page-fault; one fops write() initialises it so the
+#      subsequent mmap mkwrite path doesn't deadlock.
+ExecStartPre=-/bin/sh -c 'for v in /sys/class/vtconsole/vtcon*; do case "$(cat "$v/name" 2>/dev/null)" in *rame*buffer*) echo 0 > "$v/bind";; esac; done; dd if=/dev/zero of=/dev/fb0 bs=153600 count=1 2>/dev/null'
 # The launcher (system python3 + python3-evdev) detects the framebuffer + input
 # devices and execs the right stack: on the SPI panel it brings up fbterm + the
 # ADS7846 touch bridge (and sets TEXTUAL_ANIMATIONS=none itself); on a normal

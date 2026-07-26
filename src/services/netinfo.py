@@ -20,7 +20,7 @@ NET_CLASS = Path("/sys/class/net")
 # Icon per interface kind — the status bar and network screen both loop over the
 # live interfaces and pick from here, so adding a kind is a one-line change.
 # Ethernet = 🖧 (the wired-LAN glyph), NOT a power plug.
-KIND_ICON = {"wifi": "📶", "ethernet": "🖧", "other": "🔗"}
+KIND_ICON = {"wifi": "≋", "ethernet": "⊞", "other": "∞"}
 
 
 def parse_default_iface(route_text: str) -> str | None:
@@ -117,6 +117,8 @@ class NetIface:
     ip: str | None
     up: bool
     ssid: str | None = None
+    mac: str | None = None
+    ipv6: str | None = None
 
     @property
     def icon(self) -> str:
@@ -141,18 +143,45 @@ def parse_ip_addr(text: str) -> dict[str, str]:
     return out
 
 
+def parse_ip6_addr(text: str) -> dict[str, str]:
+    """Map iface -> preferred IPv6 from ``ip -o -6 addr show`` output.
+
+    A global-scope address wins over a link-local ``fe80::`` one when both exist.
+    Line shape: ``2: wlp194s0    inet6 2001:db8::1/64 scope global …``
+    """
+    first: dict[str, str] = {}
+    global_: dict[str, str] = {}
+    for line in text.splitlines():
+        parts = line.split()
+        if "inet6" not in parts:
+            continue
+        i = parts.index("inet6")
+        if i + 1 >= len(parts) or len(parts) < 2:
+            continue
+        iface = parts[1]
+        addr = parts[i + 1].split("/", 1)[0]
+        first.setdefault(iface, addr)
+        if "global" in parts:
+            global_.setdefault(iface, addr)
+    return {**first, **global_}  # global scope overrides link-local
+
+
 def build_interfaces(
     names: list[str],
     ips: dict[str, str],
     wireless: set[str],
     operstates: dict[str, str],
     physical: set[str],
+    macs: dict[str, str] | None = None,
+    ipv6s: dict[str, str] | None = None,
 ) -> list[NetIface]:
     """Pure classifier: fold the raw readings into NetIface rows (no SSID yet).
 
     Loopback and virtual (docker/veth/bridge — anything without a physical
     ``device``) interfaces are dropped so the UI shows only real links.
     """
+    macs = macs or {}
+    ipv6s = ipv6s or {}
     out: list[NetIface] = []
     for name in names:
         if name == "lo" or name not in physical:
@@ -160,16 +189,17 @@ def build_interfaces(
         kind = "wifi" if name in wireless else "ethernet"
         ip = ips.get(name)
         up = operstates.get(name, "") == "up" or ip is not None
-        out.append(NetIface(name=name, kind=kind, ip=ip, up=up))
+        mac = macs.get(name) or None
+        out.append(NetIface(name=name, kind=kind, ip=ip, up=up, mac=mac, ipv6=ipv6s.get(name)))
     return out
 
 
-def _ip_addr_text() -> str:
+def _ip_addr_text(family: str = "-4") -> str:
     try:
         import subprocess
 
         out = subprocess.run(
-            ["ip", "-o", "-4", "addr", "show"],
+            ["ip", "-o", family, "addr", "show"],
             capture_output=True,
             text=True,
             timeout=1,
@@ -189,15 +219,26 @@ def list_interfaces() -> list[NetIface]:
         names = sorted(p.name for p in NET_CLASS.iterdir())
     except OSError:
         return []
-    ips = parse_ip_addr(_ip_addr_text())
+    ips = parse_ip_addr(_ip_addr_text("-4"))
+    ipv6s = parse_ip6_addr(_ip_addr_text("-6"))
     wireless = {n for n in names if (NET_CLASS / n / "wireless").exists()}
     physical = {n for n in names if (NET_CLASS / n / "device").exists()}
     operstates = {n: _read(NET_CLASS / n / "operstate").strip() for n in names}
+    macs = {n: _read(NET_CLASS / n / "address").strip() for n in names}
 
-    ifaces = build_interfaces(names, ips, wireless, operstates, physical)
-    # Fill SSID for Wi-Fi that's up (one iwgetid per associated radio).
+    ifaces = build_interfaces(names, ips, wireless, operstates, physical, macs, ipv6s)
+    # Fill SSID for Wi-Fi that's up (one iwgetid per associated radio); keep the
+    # MAC/IPv6 already resolved by build_interfaces.
     return [
-        NetIface(i.name, i.kind, i.ip, i.up, wifi_ssid(i.name) if i.kind == "wifi" and i.up else None)
+        NetIface(
+            i.name,
+            i.kind,
+            i.ip,
+            i.up,
+            wifi_ssid(i.name) if i.kind == "wifi" and i.up else None,
+            i.mac,
+            i.ipv6,
+        )
         for i in ifaces
     ]
 
@@ -206,6 +247,6 @@ def status_icons() -> str:
     """Space-joined icons for the status bar: 🌐 (internet) + one per live link."""
     icons: list[str] = []
     if primary_ip() is not None:
-        icons.append("🌐")
+        icons.append("⊕")  # online (globe emoji -> "?" on the fbterm panel font)
     icons.extend(i.icon for i in list_interfaces() if i.up)
     return " ".join(icons) if icons else "✖"

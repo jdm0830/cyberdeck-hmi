@@ -19,24 +19,31 @@ def generate_tcss(theme: ThemeConfig) -> str:
     return f"""
 /* CyberDeckOS — Generated Theme CSS */
 
+/* text-style: bold is REQUIRED on this fbterm panel — it renders ANSI green only
+   in its bold form (ESC[1;32m); non-bold ESC[32m and the 256/bright/truecolor
+   codes show grey/teal. So every text-bearing rule carries bold. */
 Screen {{
     background: {theme.background};
     color: {theme.text};
+    text-style: bold;
 }}
 
 Static {{
     background: {theme.background};
     color: {theme.text};
+    text-style: bold;
 }}
 
 Label, RichLog {{
     background: {theme.background};
     color: {theme.text};
+    text-style: bold;
 }}
 
 Button {{
     background: {theme.surface};
     color: {theme.text};
+    text-style: bold;
     border: {theme.border_style} {theme.border};
     /* Compact on the panel (3-row buttons), airier on a roomy display. Special
        buttons (#btn-back, steppers, PIN keys) opt out with their own rules. */
@@ -87,7 +94,7 @@ Button.-flat:focus, Button.-flat:hover {{
 MenuButton {{
     width: 100%;
     background: {theme.surface};
-    color: {theme.text};
+    color: {theme.primary};
     border: {theme.border_style} {theme.border};
     height: auto;
     min-height: {theme.button.min_height};
@@ -124,6 +131,32 @@ PinPad #pin-grid Button:focus {{
 PinPad #pin-grid Button:hover {{
     background: {theme.primary};
     color: {theme.background};
+}}
+
+/* Top status bar + menu breadcrumb/back bars. Coloured here with LITERAL theme
+   hex + bold (like the menu) rather than $-vars: on the fbterm panel only bold
+   ANSI colour renders, and literal hex is guaranteed to resolve to the theme
+   where a $-var could fall back to Textual's default (grey). */
+StatusBar {{
+    background: {theme.surface};
+    color: {theme.text};
+    text-style: bold;
+}}
+StatusBar Static {{
+    color: {theme.text};
+    text-style: bold;
+    link-color: {theme.text};
+    link-style: bold;
+    link-color-hover: {theme.accent_cool};
+    link-style-hover: bold;
+}}
+MenuScreen #breadcrumb-bar {{
+    color: {theme.text};
+    text-style: bold;
+}}
+MenuScreen #back-bar {{
+    color: {theme.text};
+    text-style: bold;
 }}
 
 .breadcrumb {{

@@ -244,4 +244,3 @@ class TestInstallMethods:
             [Install("apt", "nmap"), Install("apt", "nmap"), Install("pipx", "wfuzz")]
         )
         assert script.count("nmap") == 1
-

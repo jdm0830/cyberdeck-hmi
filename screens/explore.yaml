@@ -1,0 +1,34 @@
+# CyberDeck fb HMI — Explore: paginated category grid (parity with the TUI menu).
+# Nav chrome supplies the status bar, title, bottom-bar Back and the page
+# indicator + prev/next. This file only declares the grid area and the items;
+# all geometry is layout tokens. Each category tile fires cat:<id>, which the
+# runtime turns into a paginated tool-list screen built from the toolkit data
+# (src/fb/catalog.py).
+id: explore
+background: bg
+chrome: { kind: nav, title: "EXPLORE", accent: accent }
+regions:
+  - id: grid
+    rect: [BODY_X, BODY_Y, BODY_W, BODY_H]
+    grid: { columns: GRID_COLS, rows: GRID_ROWS, gap: GAP, tile_fill: surface, tile_color: text, text_size: 13 }
+items:
+  - { id: recon, label: "Recon", action: "cat:recon" }
+  - { id: dns, label: "DNS", action: "cat:dns" }
+  - { id: net, label: "Net Tools", action: "cat:net" }
+  - { id: web, label: "Web", action: "cat:web" }
+  - { id: passwords, label: "Passwords", action: "cat:passwords" }
+  - { id: wifi, label: "Wi-Fi", action: "cat:wifi" }
+  - { id: sniff, label: "Sniff/Spoof", action: "cat:sniff" }
+  - { id: pentest, label: "Exploit", action: "cat:pentest" }
+  - { id: forensics, label: "Forensics", action: "cat:forensics" }
+  - { id: reversing, label: "Reversing", action: "cat:reversing" }
+  - { id: bt, label: "Bluetooth", action: "cat:bt" }
+  - { id: radio, label: "Radio/SDR", action: "cat:radio" }
+  - { id: system, label: "System", action: "cat:system" }
+  - { id: hw, label: "Hardware", action: "cat:hw" }
+  - { id: files, label: "Files", action: "cat:files" }
+  - { id: gps, label: "GPS", action: "cat:gps" }
+  - { id: apps, label: "Apps", action: "cat:apps" }
+  - { id: games, label: "Games", action: "cat:games" }
+  - { id: qr, label: "QR/Encode", action: "cat:qr" }
+  - { id: wordlists, label: "Wordlists", action: "cat:wordlists" }

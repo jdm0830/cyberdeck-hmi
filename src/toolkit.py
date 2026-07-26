@@ -2,232 +2,244 @@
 
 """The Explore menu's tool catalogue, as compact data.
 
-Each entry is ``(category_id, label, icon, [(tool_slug, label, exec), …])``.
-``build_explore()`` turns it into the submenu tree the menu renders. Tools that
-aren't installed are greyed out automatically (see ``MenuGrid``) and can be
-fetched from the Get Started ▸ Install Tools wizard.
+Each entry is ``(category_id, label, icon, [(slug, label, spec), …])`` where
+*spec* is built by one of two helpers that also pick the run mode:
 
-Convention for the ``exec`` strings (resistive deck has no easy text entry):
-- interactive TUIs launch directly (msfconsole, nmtui, recon-ng, …);
-- read-only info launches through a pager: ``bash -c "<cmd> | less"``;
-- scanners use a safe LAN/localhost default so they do something useful;
-- reference-only tools open their ``--help`` in a pager.
-Edit freely — it's just data. The first token (after sudo / bash -c) is what's
-checked for "installed", and mapped to an apt package in ``tool_catalog``.
+* :func:`cap` — **capture mode** (``terminal=False``). The command runs to
+  completion and its output is shown in the linkified, scrollable
+  :class:`~src.screens.command_output.CommandOutputScreen`, so every IP / MAC /
+  host / port is tap-to-copy. Use for anything finite: info dumps, ``--help``
+  references, one-shot scans, and *bounded* captures (``-c``/counts). The command
+  is wrapped in ``bash -c`` so pipes / redirects / ``head`` work, and is tuned to
+  read well on the 53×20 panel (brief flags, bounded length).
+* :func:`term` — **interactive** (``terminal=True``). Hands the real terminal to
+  the tool on the deck (htop, msfconsole, vim, live monitors…). There is no tty
+  in the browser emulator, so those show a "run on the deck" notice there.
+
+The first token (after ``sudo`` / ``bash -c``) is what's checked for "installed"
+and mapped to a package in ``tool_catalog``. Edit freely — it's just data.
 """
 
 from __future__ import annotations
 
 from .models import MenuItem
 
+# A spec is (exec_string, is_interactive).
+Spec = tuple[str, bool]
 
-def _info(cmd: str) -> str:
-    """Run a quick command and keep its output on screen via a pager."""
-    return f'bash -c "{cmd} | less -R"'
+
+def cap(cmd: str) -> Spec:
+    """Capture-mode command: finite, shown as copyable output. Shell-wrapped."""
+    return (f'bash -c "{cmd}"', False)
+
+
+def term(cmd: str) -> Spec:
+    """Interactive command: handed a real terminal on the deck."""
+    return (cmd, True)
 
 
 # fmt: off
-TOOLKIT: list[tuple[str, str, str, list[tuple[str, str, str]]]] = [
+TOOLKIT: list[tuple[str, str, str, list[tuple[str, str, Spec]]]] = [
     ("recon", "Recon", "🔍", [
-        ("nmap", "nmap (LAN sweep)", "nmap -sn 192.168.1.0/24"),
-        ("nmapsv", "nmap (services)", "nmap -sV -T4 127.0.0.1"),
-        ("masscan", "masscan", _info("masscan --help 2>&1")),
-        ("netdiscover", "netdiscover", "sudo netdiscover"),
-        ("arpscan", "arp-scan (LAN)", "sudo arp-scan -l"),
-        ("fping", "fping (sweep)", "fping -g 192.168.1.0/24"),
-        ("nbtscan", "nbtscan (LAN)", "sudo nbtscan 192.168.1.0/24"),
-        ("enum4linux", "enum4linux", _info("enum4linux -h 2>&1")),
-        ("theharvester", "theHarvester", _info("theHarvester -h 2>&1")),
-        ("reconng", "recon-ng", "recon-ng"),
-        ("dmitry", "dmitry", _info("dmitry 2>&1")),
-        ("whois", "whois", _info("whois example.com")),
+        ("nmap", "nmap (LAN sweep)", cap("nmap -sn 192.168.1.0/24")),
+        ("nmapsv", "nmap (services)", cap("nmap -sV -T4 -F --open 127.0.0.1")),
+        ("masscan", "masscan (ref)", cap("masscan --help 2>&1 | head -n 30")),
+        ("netdiscover", "netdiscover (live)", term("sudo netdiscover")),
+        ("arpscan", "arp-scan (LAN)", cap("sudo arp-scan -l")),
+        ("fping", "fping (alive)", cap("fping -a -g 192.168.1.0/24 2>/dev/null")),
+        ("nbtscan", "nbtscan (LAN)", cap("sudo nbtscan 192.168.1.0/24")),
+        ("enum4linux", "enum4linux (ref)", cap("enum4linux -h 2>&1 | head -n 30")),
+        ("theharvester", "theHarvester (ref)", cap("theHarvester -h 2>&1 | head -n 30")),
+        ("reconng", "recon-ng", term("recon-ng")),
+        ("dmitry", "dmitry (ref)", cap("dmitry 2>&1 | head -n 25")),
+        ("whois", "whois", cap("whois example.com 2>&1 | head -n 40")),
     ]),
     ("dns", "DNS", "🌐", [
-        ("dig", "dig (root NS)", "dig"),
-        ("host", "host (localhost)", _info("host localhost")),
-        ("nslookup", "nslookup", "nslookup"),
-        ("dnsenum", "dnsenum", _info("dnsenum --help 2>&1")),
-        ("dnsrecon", "dnsrecon", _info("dnsrecon -h 2>&1")),
-        ("dnsmap", "dnsmap", _info("dnsmap 2>&1")),
-        ("fierce", "fierce", _info("fierce -h 2>&1")),
-        ("dnstracer", "dnstracer", _info("dnstracer 2>&1")),
+        ("dig", "dig (A record)", cap("dig +noall +answer example.com A")),
+        ("host", "host", cap("host example.com")),
+        ("nslookup", "nslookup", cap("nslookup example.com")),
+        ("dnsenum", "dnsenum (ref)", cap("dnsenum --help 2>&1 | head -n 30")),
+        ("dnsrecon", "dnsrecon (ref)", cap("dnsrecon -h 2>&1 | head -n 30")),
+        ("dnsmap", "dnsmap (ref)", cap("dnsmap 2>&1 | head -n 25")),
+        ("fierce", "fierce (ref)", cap("fierce -h 2>&1 | head -n 30")),
+        ("dnstracer", "dnstracer (ref)", cap("dnstracer 2>&1 | head -n 25")),
     ]),
     ("net", "Net Tools", "🧰", [
-        ("ifconfig", "ifconfig", _info("ifconfig -a")),
-        ("netstat", "netstat", _info("netstat -tulpn")),
-        ("route", "route", _info("route -n")),
-        ("arp", "arp table", _info("arp -a")),
-        ("ip", "ip addr", _info("ip -c a")),
-        ("ss", "sockets (ss)", _info("ss -tulpn")),
-        ("mtr", "mtr", "mtr 1.1.1.1"),
-        ("traceroute", "traceroute", "traceroute 1.1.1.1"),
-        ("nethogs", "nethogs", "sudo nethogs"),
-        ("iftop", "iftop", "sudo iftop"),
-        ("iptraf", "iptraf-ng", "sudo iptraf-ng"),
-        ("ncat", "ncat (listen)", "ncat -lvnp 4444"),
-        ("ping", "ping", "ping 1.1.1.1"),
+        ("ip", "ip addr (brief)", cap("ip -br addr")),
+        ("iproute", "ip route", cap("ip route")),
+        ("ifconfig", "ifconfig (addrs)", cap("ifconfig | grep -E '^[^ ]|inet|ether '")),
+        ("ss", "sockets (ss)", cap("ss -tulpn")),
+        ("netstat", "netstat", cap("netstat -tulpn")),
+        ("arp", "arp table", cap("ip -br neigh")),
+        ("ping", "ping (x4)", cap("ping -c 4 1.1.1.1")),
+        ("mtr", "mtr (report)", cap("mtr -r -c 3 1.1.1.1")),
+        ("traceroute", "traceroute", cap("traceroute -q1 -w2 1.1.1.1")),
+        ("nethogs", "nethogs (live)", term("sudo nethogs")),
+        ("iftop", "iftop (live)", term("sudo iftop")),
+        ("iptraf", "iptraf-ng (live)", term("sudo iptraf-ng")),
+        ("ncat", "ncat (listen)", term("ncat -lvnp 4444")),
     ]),
     ("web", "Web", "🕸", [
-        ("nikto", "nikto", _info("nikto -Help 2>&1")),
-        ("sqlmap", "sqlmap (wizard)", "sqlmap --wizard"),
-        ("gobuster", "gobuster", _info("gobuster --help 2>&1")),
-        ("dirb", "dirb", _info("dirb 2>&1")),
-        ("ffuf", "ffuf", _info("ffuf -h 2>&1")),
-        ("wfuzz", "wfuzz", _info("wfuzz --help 2>&1")),
-        ("whatweb", "whatweb", _info("whatweb --help 2>&1")),
-        ("wpscan", "wpscan", _info("wpscan --help 2>&1")),
-        ("commix", "commix (wizard)", "commix --wizard"),
-        ("wapiti", "wapiti", _info("wapiti -h 2>&1")),
+        ("nikto", "nikto (ref)", cap("nikto -Help 2>&1 | head -n 30")),
+        ("sqlmap", "sqlmap (wizard)", term("sqlmap --wizard")),
+        ("gobuster", "gobuster (ref)", cap("gobuster --help 2>&1 | head -n 30")),
+        ("dirb", "dirb (ref)", cap("dirb 2>&1 | head -n 30")),
+        ("ffuf", "ffuf (ref)", cap("ffuf -h 2>&1 | head -n 30")),
+        ("wfuzz", "wfuzz (ref)", cap("wfuzz --help 2>&1 | head -n 30")),
+        ("whatweb", "whatweb (ref)", cap("whatweb --help 2>&1 | head -n 30")),
+        ("wpscan", "wpscan (ref)", cap("wpscan --help 2>&1 | head -n 30")),
+        ("commix", "commix (wizard)", term("commix --wizard")),
+        ("wapiti", "wapiti (ref)", cap("wapiti -h 2>&1 | head -n 30")),
     ]),
     ("passwords", "Passwords", "🔑", [
-        ("hydra", "hydra", "hydra"),
-        ("john", "john", "john"),
-        ("hashcat", "hashcat", _info("hashcat --help 2>&1")),
-        ("medusa", "medusa", _info("medusa -h 2>&1")),
-        ("crunch", "crunch", _info("crunch 2>&1")),
-        ("cewl", "cewl", _info("cewl --help 2>&1")),
-        ("hashid", "hashid", "hashid"),
-        ("hashidentifier", "hash-identifier", "hash-identifier"),
+        ("hydra", "hydra (ref)", cap("hydra -h 2>&1 | head -n 30")),
+        ("john", "john (ref)", cap("john --help 2>&1 | head -n 30")),
+        ("hashcat", "hashcat (ref)", cap("hashcat --help 2>&1 | head -n 30")),
+        ("medusa", "medusa (ref)", cap("medusa -h 2>&1 | head -n 30")),
+        ("crunch", "crunch (ref)", cap("crunch 2>&1 | head -n 25")),
+        ("cewl", "cewl (ref)", cap("cewl --help 2>&1 | head -n 25")),
+        ("hashid", "hashid (ref)", cap("hashid --help 2>&1 | head -n 20")),
+        ("hashidentifier", "hash-identifier", term("hash-identifier")),
     ]),
     ("wifi", "Wi-Fi / Wireless", "📶", [
-        ("nmtui", "nmtui (connect)", "sudo nmtui"),
-        ("wavemon", "wavemon (signal)", "wavemon"),
-        ("airmon", "airmon-ng", "sudo airmon-ng"),
-        ("airodump", "airodump-ng", _info("airodump-ng --help 2>&1")),
-        ("aircrack", "aircrack-ng", "aircrack-ng"),
-        ("wifite", "wifite", "sudo wifite"),
-        ("kismet", "kismet", "sudo kismet"),
-        ("reaver", "reaver", _info("reaver -h 2>&1")),
-        ("bully", "bully", _info("bully 2>&1")),
-        ("mdk4", "mdk4", _info("mdk4 --help 2>&1")),
+        ("nmtui", "nmtui (connect)", term("sudo nmtui")),
+        ("wavemon", "wavemon (signal)", term("wavemon")),
+        ("airmon", "airmon-ng (status)", cap("sudo airmon-ng")),
+        ("airodump", "airodump-ng (ref)", cap("airodump-ng --help 2>&1 | head -n 25")),
+        ("aircrack", "aircrack-ng (ref)", cap("aircrack-ng --help 2>&1 | head -n 25")),
+        ("wifite", "wifite", term("sudo wifite")),
+        ("kismet", "kismet", term("sudo kismet")),
+        ("reaver", "reaver (ref)", cap("reaver -h 2>&1 | head -n 25")),
+        ("bully", "bully (ref)", cap("bully 2>&1 | head -n 25")),
+        ("mdk4", "mdk4 (ref)", cap("mdk4 --help 2>&1 | head -n 25")),
     ]),
     ("sniff", "Sniff / Spoof", "📡", [
-        ("tshark", "tshark (Wireshark CLI)", "sudo tshark"),
-        ("tcpdump", "tcpdump", "sudo tcpdump -i any -n"),
-        ("ettercap", "ettercap (curses)", "sudo ettercap -C"),
-        ("bettercap", "bettercap", "sudo bettercap"),
-        ("responder", "responder", _info("responder -h 2>&1")),
-        ("arpspoof", "arpspoof", _info("arpspoof 2>&1")),
-        ("mitmproxy", "mitmproxy", "mitmproxy"),
-        ("netsniff", "netsniff-ng", _info("netsniff-ng --help 2>&1")),
+        ("tcpdump", "tcpdump (20 pkts)", cap("sudo tcpdump -i any -n -c 20 2>&1")),
+        ("tshark", "tshark (20 pkts)", cap("sudo tshark -c 20 2>&1")),
+        ("ettercap", "ettercap (curses)", term("sudo ettercap -C")),
+        ("bettercap", "bettercap", term("sudo bettercap")),
+        ("responder", "responder (ref)", cap("responder -h 2>&1 | head -n 25")),
+        ("arpspoof", "arpspoof (ref)", cap("arpspoof 2>&1 | head -n 20")),
+        ("mitmproxy", "mitmproxy", term("mitmproxy")),
+        ("netsniff", "netsniff-ng (ref)", cap("netsniff-ng --help 2>&1 | head -n 25")),
     ]),
     ("pentest", "Exploitation", "💥", [
-        ("msf", "metasploit", "msfconsole"),
-        ("msfvenom", "msfvenom", _info("msfvenom --help 2>&1")),
-        ("searchsploit", "searchsploit", _info("searchsploit -h 2>&1")),
-        ("setoolkit", "SET (toolkit)", "sudo setoolkit"),
-        ("beef", "BeEF (XSS)", "beef-xss"),
+        ("msf", "metasploit", term("msfconsole")),
+        ("msfvenom", "msfvenom (ref)", cap("msfvenom --help 2>&1 | head -n 30")),
+        ("searchsploit", "searchsploit (ref)", cap("searchsploit -h 2>&1 | head -n 30")),
+        ("setoolkit", "SET (toolkit)", term("sudo setoolkit")),
+        ("beef", "BeEF (XSS)", term("beef-xss")),
     ]),
     ("forensics", "Forensics", "🔬", [
-        ("binwalk", "binwalk", _info("binwalk --help 2>&1")),
-        ("foremost", "foremost", _info("foremost -h 2>&1")),
-        ("exiftool", "exiftool", _info("exiftool 2>&1")),
-        ("steghide", "steghide", _info("steghide --help 2>&1")),
-        ("scalpel", "scalpel", _info("scalpel -h 2>&1")),
-        ("testdisk", "testdisk", "sudo testdisk"),
-        ("ddrescue", "ddrescue", _info("ddrescue --help 2>&1")),
+        ("binwalk", "binwalk (ref)", cap("binwalk --help 2>&1 | head -n 25")),
+        ("foremost", "foremost (ref)", cap("foremost -h 2>&1 | head -n 25")),
+        ("exiftool", "exiftool (ref)", cap("exiftool 2>&1 | head -n 25")),
+        ("steghide", "steghide (ref)", cap("steghide --help 2>&1 | head -n 25")),
+        ("scalpel", "scalpel (ref)", cap("scalpel -h 2>&1 | head -n 25")),
+        ("testdisk", "testdisk", term("sudo testdisk")),
+        ("ddrescue", "ddrescue (ref)", cap("ddrescue --help 2>&1 | head -n 25")),
     ]),
     ("reversing", "Reversing", "🧩", [
-        ("radare2", "radare2", _info("r2 -h 2>&1")),
-        ("gdb", "gdb", "gdb"),
-        ("ltrace", "ltrace", _info("ltrace --help 2>&1")),
-        ("strace", "strace", _info("strace -h 2>&1")),
-        ("objdump", "objdump", _info("objdump --help 2>&1")),
-        ("ropper", "ropper", _info("ropper --help 2>&1")),
+        ("radare2", "radare2 (ref)", cap("r2 -h 2>&1 | head -n 25")),
+        ("gdb", "gdb (ref)", cap("gdb --help 2>&1 | head -n 25")),
+        ("ltrace", "ltrace (ref)", cap("ltrace --help 2>&1 | head -n 25")),
+        ("strace", "strace (ref)", cap("strace -h 2>&1 | head -n 25")),
+        ("objdump", "objdump (ref)", cap("objdump --help 2>&1 | head -n 25")),
+        ("ropper", "ropper (ref)", cap("ropper --help 2>&1 | head -n 25")),
     ]),
     ("bt", "Bluetooth", "🔵", [
-        ("btctl", "bluetoothctl", "bluetoothctl"),
-        ("btmon", "btmon", "sudo btmon"),
-        ("hciconfig", "hciconfig", _info("hciconfig -a")),
-        ("hcitool", "hcitool scan", "sudo hcitool scan"),
-        ("l2ping", "l2ping", _info("l2ping 2>&1")),
-        ("sdptool", "sdptool browse", _info("sdptool browse 2>&1")),
+        ("btctl", "bluetoothctl", term("bluetoothctl")),
+        ("btmon", "btmon (live)", term("sudo btmon")),
+        ("hciconfig", "hciconfig", cap("hciconfig -a")),
+        ("hcitool", "hcitool scan", cap("sudo hcitool scan")),
+        ("l2ping", "l2ping (ref)", cap("l2ping 2>&1 | head -n 15")),
+        ("sdptool", "sdptool browse", cap("sdptool browse 2>&1 | head -n 30")),
     ]),
     ("radio", "Radio / SDR", "📡", [
-        ("rtl433", "rtl_433 (ISM decode)", "rtl_433"),
-        ("rtlpower", "rtl_power scan", "rtl_power -f 433M:435M:1k -i 1 -1 /dev/stdout"),
-        ("rtltest", "rtl_test", "rtl_test"),
-        ("hackrf", "hackrf_info", _info("hackrf_info 2>&1")),
-        ("dump1090", "dump1090 (ADS-B)", "dump1090-fa --interactive"),
+        ("rtl433", "rtl_433 (live)", term("rtl_433")),
+        ("rtlpower", "rtl_power (1 scan)", cap("rtl_power -f 433M:435M:1k -i 1 -1 /dev/stdout")),
+        ("rtltest", "rtl_test (live)", term("rtl_test")),
+        ("hackrf", "hackrf_info", cap("hackrf_info 2>&1")),
+        ("dump1090", "dump1090 (ADS-B)", term("dump1090-fa --interactive")),
     ]),
     ("system", "System", "🖥", [
-        ("htop", "htop", "htop"),
-        ("btop", "btop", "btop"),
-        ("iotop", "iotop", "sudo iotop"),
-        ("lsof", "lsof", _info("sudo lsof")),
-        ("dmesg", "dmesg", _info("dmesg")),
-        ("journal", "journal (live)", "journalctl -f"),
-        ("disks", "disk usage", _info("df -h; echo; lsblk")),
-        ("sensors", "sensors", _info("sensors")),
+        ("htop", "htop", term("htop")),
+        ("btop", "btop", term("btop")),
+        ("iotop", "iotop", term("sudo iotop")),
+        ("lsof", "lsof (net)", cap("sudo lsof -i -n -P 2>/dev/null | head -n 40")),
+        ("dmesg", "dmesg (err/warn)", cap("dmesg --level=err,warn 2>&1 | tail -n 40")),
+        ("journal", "journal (last 40)", cap("journalctl -n 40 --no-pager")),
+        ("disks", "disk usage", cap("df -h -x tmpfs -x devtmpfs; echo; lsblk -o NAME,SIZE,TYPE,MOUNTPOINT")),
+        ("sensors", "sensors", cap("sensors")),
     ]),
     ("hw", "Hardware", "🔧", [
-        ("picocom", "picocom (serial)", _info("picocom --help 2>&1")),
-        ("minicom", "minicom (serial)", "minicom"),
-        ("screen", "screen (serial)", _info("screen --help 2>&1")),
-        ("esptool", "esptool (chip id)", _info("esptool chip_id 2>&1")),
-        ("esptoolpy", "esptool.py", _info("esptool.py --help 2>&1")),
-        ("avrdude", "avrdude", _info("avrdude 2>&1")),
-        ("flashrom", "flashrom (probe)", _info("flashrom --help 2>&1")),
-        ("openocd", "openocd", _info("openocd --help 2>&1")),
-        ("i2cdetect", "i2cdetect (buses)", "sudo i2cdetect -l"),
-        ("candump", "candump (CAN)", "candump any"),
-        ("cansniffer", "cansniffer", _info("cansniffer --help 2>&1")),
-        ("sigrok", "sigrok-cli (scan)", _info("sigrok-cli --scan 2>&1")),
+        ("picocom", "picocom (ref)", cap("picocom --help 2>&1 | head -n 25")),
+        ("minicom", "minicom (serial)", term("minicom")),
+        ("screen", "screen (ref)", cap("screen --help 2>&1 | head -n 25")),
+        ("esptool", "esptool (chip id)", cap("esptool chip_id 2>&1 | head -n 25")),
+        ("esptoolpy", "esptool.py (ref)", cap("esptool.py --help 2>&1 | head -n 25")),
+        ("avrdude", "avrdude (ref)", cap("avrdude 2>&1 | head -n 25")),
+        ("flashrom", "flashrom (ref)", cap("flashrom --help 2>&1 | head -n 25")),
+        ("openocd", "openocd (ref)", cap("openocd --help 2>&1 | head -n 25")),
+        ("i2cdetect", "i2cdetect (buses)", cap("sudo i2cdetect -l")),
+        ("candump", "candump (CAN)", term("candump any")),
+        ("cansniffer", "cansniffer", term("cansniffer any")),
+        ("sigrok", "sigrok-cli (scan)", cap("sigrok-cli --scan 2>&1")),
     ]),
     ("files", "Files", "📁", [
-        ("ranger", "ranger", "ranger"),
-        ("nnn", "nnn", "nnn"),
-        ("mc", "Midnight Commander", "mc"),
-        ("ncdu", "ncdu (disk usage)", "ncdu"),
-        ("bat", "bat (cat)", _info("bat --help 2>&1")),
-        ("hexyl", "hexyl (hex)", _info("hexyl --help 2>&1")),
-        ("xxd", "xxd (hex)", _info("xxd -h 2>&1")),
-        ("tree", "tree", _info("tree -L 2 /")),
+        ("ranger", "ranger", term("ranger")),
+        ("nnn", "nnn", term("nnn")),
+        ("mc", "Midnight Commander", term("mc")),
+        ("ncdu", "ncdu (disk usage)", term("ncdu")),
+        ("bat", "bat (ref)", cap("bat --help 2>&1 | head -n 25")),
+        ("hexyl", "hexyl (ref)", cap("hexyl --help 2>&1 | head -n 25")),
+        ("xxd", "xxd (ref)", cap("xxd -h 2>&1 | head -n 20")),
+        ("tree", "tree (/ L1)", cap("tree -L 1 /")),
     ]),
     ("gps", "GPS", "🛰", [
-        ("cgps", "cgps (client)", "cgps"),
-        ("gpsmon", "gpsmon (monitor)", "gpsmon"),
-        ("gpspipe", "gpspipe (raw)", "gpspipe -r"),
-        ("gpsd", "gpsd (start)", "sudo gpsd -N -D2 /dev/ttyUSB0"),
+        ("cgps", "cgps (client)", term("cgps")),
+        ("gpsmon", "gpsmon (monitor)", term("gpsmon")),
+        ("gpspipe", "gpspipe (10 raw)", cap("gpspipe -r -n 10 2>&1")),
+        ("gpsd", "gpsd (start)", term("sudo gpsd -N -D2 /dev/ttyUSB0")),
     ]),
     ("apps", "Apps & Editors", "📝", [
-        ("vim", "vim", "vim"),
-        ("nvim", "neovim", "nvim"),
-        ("nano", "nano", "nano"),
-        ("micro", "micro", "micro"),
-        ("tmux", "tmux", "tmux"),
-        ("fzf", "fzf (fuzzy find)", "fzf"),
-        ("ranger", "ranger (file mgr)", "ranger"),
-        ("jq", "jq", _info("jq --help 2>&1")),
-        ("bat", "bat (cat clone)", _info("bat --help 2>&1")),
-        ("tldr", "tldr (tar)", "tldr tar"),
-        ("ipython", "ipython", "ipython"),
+        ("vim", "vim", term("vim")),
+        ("nvim", "neovim", term("nvim")),
+        ("nano", "nano", term("nano")),
+        ("micro", "micro", term("micro")),
+        ("tmux", "tmux", term("tmux")),
+        ("fzf", "fzf (fuzzy find)", term("fzf")),
+        ("ranger", "ranger (file mgr)", term("ranger")),
+        ("ipython", "ipython", term("ipython")),
+        ("jq", "jq (ref)", cap("jq --help 2>&1 | head -n 25")),
+        ("bat", "bat (ref)", cap("bat --help 2>&1 | head -n 25")),
+        ("tldr", "tldr (tar)", cap("tldr tar")),
     ]),
     ("games", "Games", "🎮", [
-        ("nethack", "nethack", "nethack"),
-        ("ninvaders", "ninvaders", "ninvaders"),
-        ("bastet", "bastet (tetris)", "bastet"),
-        ("nsnake", "nsnake", "nsnake"),
-        ("g2048", "2048", "2048"),
-        ("moonbuggy", "moon-buggy", "moon-buggy"),
-        ("pacman4console", "pacman4console", "pacman4console"),
-        ("greed", "greed", "greed"),
-        ("curseofwar", "curseofwar", "curseofwar"),
-        ("asciiquarium", "asciiquarium", "asciiquarium"),
-        ("cmatrix", "cmatrix", "cmatrix"),
-        ("sl", "sl (steam loco)", "sl"),
+        ("nethack", "nethack", term("nethack")),
+        ("ninvaders", "ninvaders", term("ninvaders")),
+        ("bastet", "bastet (tetris)", term("bastet")),
+        ("nsnake", "nsnake", term("nsnake")),
+        ("g2048", "2048", term("2048")),
+        ("moonbuggy", "moon-buggy", term("moon-buggy")),
+        ("pacman4console", "pacman4console", term("pacman4console")),
+        ("greed", "greed", term("greed")),
+        ("curseofwar", "curseofwar", term("curseofwar")),
+        ("asciiquarium", "asciiquarium", term("asciiquarium")),
+        ("cmatrix", "cmatrix", term("cmatrix")),
+        ("sl", "sl (steam loco)", term("sl")),
     ]),
     ("qr", "QR & Encode", "🔳", [
-        ("qrencode", "qrencode (text→QR)", _info("qrencode -t ANSIUTF8 'CyberDeckOS'")),
-        ("zbarcam", "zbarcam (scan cam)", "zbarcam"),
-        ("zbarimg", "zbarimg", _info("zbarimg --help 2>&1")),
-        ("base64", "base64", _info("base64 --help 2>&1")),
-        ("xxd", "xxd (hex dump)", _info("xxd --help 2>&1")),
+        ("qrencode", "qrencode (text→QR)", cap("qrencode -t ANSIUTF8 CyberDeckOS")),
+        ("zbarcam", "zbarcam (scan cam)", term("zbarcam")),
+        ("zbarimg", "zbarimg (ref)", cap("zbarimg --help 2>&1 | head -n 20")),
+        ("base64", "base64 (ref)", cap("base64 --help 2>&1 | head -n 20")),
+        ("xxd", "xxd (ref)", cap("xxd --help 2>&1 | head -n 20")),
     ]),
     ("wordlists", "Wordlists", "📚", [
-        ("rockyou", "locate rockyou", _info("locate rockyou.txt 2>&1; ls -lh /usr/share/wordlists 2>&1")),
-        ("wordlists", "wordlists (kali)", _info("wordlists 2>&1")),
-        ("cewl", "cewl (ref)", _info("cewl --help 2>&1")),
+        ("rockyou", "locate rockyou", cap("locate rockyou.txt 2>&1; ls -lh /usr/share/wordlists 2>&1 | head -n 20")),
+        ("wordlists", "wordlists (kali)", cap("wordlists 2>&1 | head -n 25")),
+        ("cewl", "cewl (ref)", cap("cewl --help 2>&1 | head -n 20")),
     ]),
 ]
 # fmt: on
@@ -238,8 +250,8 @@ def build_explore() -> list[MenuItem]:
     categories: list[MenuItem] = []
     for cat_id, label, icon, tools in TOOLKIT:
         items = [
-            MenuItem(id=f"{cat_id}-{slug}", label=tlabel, type="command", exec=ex, terminal=True)
-            for slug, tlabel, ex in tools
+            MenuItem(id=f"{cat_id}-{slug}", label=tlabel, type="command", exec=ex, terminal=term_)
+            for slug, tlabel, (ex, term_) in tools
         ]
         categories.append(MenuItem(id=cat_id, label=label, icon=icon, type="submenu", items=items))
     return categories

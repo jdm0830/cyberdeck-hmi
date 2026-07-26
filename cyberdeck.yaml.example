@@ -54,7 +54,7 @@ menu:
   style: "grid"
   columns: 2
   # 'items' is intentionally OMITTED, so CyberDeckOS shows the full built-in
-  # Flipper-style menu:
+  # default menu:
   #   Get Started · Explore (20 tool categories) · Controls · Net Modes ·
   #   Settings (System Info · Battery · Display · Clock · Theme · VPN ·
   #   Jobs · Screensaver · Input Device) · Power
