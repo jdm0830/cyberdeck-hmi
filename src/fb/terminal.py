@@ -357,11 +357,12 @@ BG_W = 52  # "BG" (background/detach) button, right of Back
 BG_X = layout.BACK_X + layout.BACK_W + 6
 HINT_X = BG_X + BG_W + 6
 
-# The keyboard rule, on the panel where it can be found: the HMI claims a bare
-# Esc as Back (``Runtime._handle_terminal``), so the literal ESC a full-screen
-# tool wants is Ctrl+[ — which the existing control-combo path already renders as
-# 0x1b. Replaced by the exit status once the child finishes.
-KEY_HINT = "esc=back  ^[=ESC"
+# The keyboard rule, on the panel where it can be found. Esc reaches the child
+# untouched — vim, less and htop all need it, and a deck that eats Esc can't run
+# them. Back is Ctrl+Backspace instead (``Runtime._handle_terminal``): nothing
+# sends it, so no tool loses a key to the HMI. Replaced by the exit status once
+# the child finishes.
+KEY_HINT = "^⌫=back"
 
 
 def terminal_frame(title: str) -> ScreenDef:
