@@ -49,16 +49,24 @@ Things to actually check, in the order they'll bite:
 - **Esc in the terminal** with the BT keyboard: bare Esc backs out, `Ctrl+[`
   reaches vim. The bottom bar says so (`terminal.KEY_HINT`).
 - **The editor's Jack/theme colours** under a non-default palette.
+- **The CONTROLS toggles.** Bluetooth first — it's the one that can't strand the
+  deck. Wi-Fi and airplane confirm before they fire, but they *will* drop the SSH
+  link you deploy over, so press those with the deck in front of you. Volume
+  should raise an "Unavailable" alert, because there's no soundcard.
 
 ## 2. Still open from the roadmap
 
-- **C2 — controls toggles.** The last surface in the HMI that only logs, and the
-  one confirmed to bite a user: the deck's journal carries
-  `unhandled action: ctl:airplane` from someone pressing it on glass.
-  `panels.controls_screen` already shows live radio state; `ctl:*` has no
-  dispatch branch in `runtime.py`. Needs a confirm for the ones that can drop the
-  deck's own link (Wi-Fi, airplane) — and note the AIC8800 combo radio hard-hangs
-  the deck, so toggling it is not a harmless experiment.
+- ~~**C2 — controls toggles.**~~ ✅ done — `panels.ctl_action` +
+  `Runtime._confirm_ctl`. Wi-Fi and airplane confirm first (they reach the link
+  the deck is administered over); Bluetooth and volume are one tap. **Not yet
+  pressed on glass** — it goes on the list below. The toggles were never the
+  hard part: `quick_controls.py` had the whole implementation since the TUI
+  overhaul (`2646e3f`), and the fb layer already imported it to *read* state.
+  - **Volume will alert rather than work: this deck has no soundcard.** That is
+    hardware, not wiring — see the roadmap's C2 entry.
+  - The old AIC8800 hang came from the original broken driver. The deck now runs
+    kernel `6.18.19-edge-sun60iw2` and Bluetooth is stable; `rfkill` toggles were
+    verified against the real radios before wiring.
 - **B2 — terminal scrollback** (`pyte.HistoryScreen`). The last piece of Track B.
 - **E2 — reboot test.** Boot-start is configured but has never been proven by an
   actual reboot with someone watching the panel. The boot splash gives this a

@@ -158,6 +158,7 @@ class Runtime:
         command_source: Callable[[str, str], tuple[str, str] | None] | None = None,
         power_exec: Callable[[str], None] | None = None,
         net_exec: Callable[[str], None] | None = None,
+        ctl_action: Callable[[str], dict | None] | None = None,
         bt_action: Callable[[str], dict | None] | None = None,
         bt_pair_command: Callable[[str], str] | None = None,
         settings_action: Callable[[str], dict | None] | None = None,
@@ -181,6 +182,7 @@ class Runtime:
         self.command_source = command_source
         self.power_exec = power_exec
         self.net_exec = net_exec
+        self.ctl_action = ctl_action
         self.bt_action = bt_action
         self.bt_pair_command = bt_pair_command
         self.settings_action = settings_action
@@ -454,6 +456,8 @@ class Runtime:
             self._confirm_power(action.split(":", 1)[1])
         elif action.startswith("net:"):
             self._confirm_net(action.split(":", 1)[1])
+        elif action.startswith("ctl:"):
+            self._confirm_ctl(action.split(":", 1)[1])
         elif action.startswith("bt:"):
             self._handle_bt(action.split(":", 1)[1])
         elif action.startswith("set:"):
@@ -824,6 +828,51 @@ class Runtime:
             logger.info("net %s ignored — no net_exec wired", mode)
             return
         self.net_exec(mode)
+
+    # A CONTROLS toggle that can cut the link the deck is administered over gets
+    # a confirm; Bluetooth and volume are a tap, because getting them back costs
+    # nothing. Airplane names both radios — it is the one that strands a deck.
+    _CTL_CONFIRM = {
+        "wifi": ("Wi-Fi", "Toggle Wi-Fi? This can drop the deck's own link."),
+        "airplane": ("Airplane", "Toggle airplane? Blocks Wi-Fi and Bluetooth."),
+    }
+
+    def _confirm_ctl(self, op: str) -> None:
+        """Confirm the link-dropping toggles, then apply; the rest go straight through."""
+        prompt = self._CTL_CONFIRM.get(op)
+        if prompt is None:
+            self._run_ctl(op)
+            return
+        label, message = prompt
+        self.open_modal(
+            Modal(title=label, message=message, confirm_label=label),
+            on_result=lambda ok: self._run_ctl(op) if ok else None,
+        )
+
+    def _run_ctl(self, op: str) -> None:
+        """Apply a toggle and repaint CONTROLS with the state it actually reached.
+
+        The screen is rebuilt from a fresh read rather than from what was asked
+        for, so a radio that refuses to come up shows as still off instead of
+        lying. ``None`` back means the deck can't do it at all — say so, rather
+        than leaving a tile that looks live and does nothing.
+        """
+        if self.ctl_action is None:
+            logger.info("ctl %s ignored — no ctl_action wired", op)
+            return
+        screen = self.ctl_action(op)
+        if screen is None:
+            self.open_modal(
+                Modal(
+                    title="Unavailable",
+                    message=f"{op} is not available on this deck.",
+                    cancel_label=None,
+                    confirm_label="OK",
+                ),
+                on_result=lambda _ok: None,
+            )
+            return
+        self._reshow(screen)
 
     def _handle_bt(self, rest: str) -> None:
         """Bluetooth ops: ``pair:<mac>`` runs in the terminal; the rest refresh in place."""
@@ -1198,7 +1247,7 @@ def main(argv: list[str] | None = None) -> None:
     from src.fb.bluetooth_panel import bt_action, bt_pair_command
     from src.fb.catalog import category_screen, tool_command, tool_screen
     from src.fb.deck_actions import net_exec, power_exec
-    from src.fb.panels import screen_source
+    from src.fb.panels import ctl_action, screen_source
     from src.fb.providers import default_providers
     from src.fb.screensaver import Screensaver, play_boot_splash
     from src.fb.settings_panels import set_action, set_command
@@ -1220,6 +1269,7 @@ def main(argv: list[str] | None = None) -> None:
         command_source=tool_command,
         power_exec=power_exec,
         net_exec=net_exec,
+        ctl_action=ctl_action,
         bt_action=bt_action,
         bt_pair_command=bt_pair_command,
         settings_action=set_action,

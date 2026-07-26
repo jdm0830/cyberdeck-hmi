@@ -31,7 +31,7 @@ from the boot path (Textual kept present-but-disabled as documented fallback).
 | **Settings sub-screens** (all 8 + live edits) | ✅ built (`src/fb/settings_panels.py`); **on-glass pass pending** |
 | **Screensaver** (D1: idle → rain/Jack, dim, wake) | ✅ built (`src/fb/screensaver.py`), driven by `prefs.screensaver` |
 | **Background jobs** (BG detach, reattach, Jobs page) | ✅ built; a long scan no longer pins the panel |
-| CONTROLS quick toggles (`ctl:*`) | ⛔ live state shown, toggles still inert (→ Track C2) |
+| CONTROLS quick toggles (`ctl:*`) | ✅ wired (C2) — confirm on Wi-Fi/airplane; volume inert (deck has no soundcard) |
 | Phase 5 cutover (`fb-hmi.service`, retire fbterm) | 🔶 E1 done — the deck boots into the HMI; E2 (reboot test) and E3 (retire fbterm) open |
 | **Buttons + joystick auto-start** (`deck-input.service`) | ✅ active on boot, `a7s-deck-buttons` enumerates, HMI logs `buttons=True` |
 
@@ -101,11 +101,22 @@ so the two UIs can't disagree.
 
 ### Track C — Wire the stubbed actions
 - **C1. Power**: ✅ wired (`deck_actions.power_exec`, behind a confirm modal).
-- **C2. Controls**: quick-controls toggles (`ctl:wifi` / `ctl:bluetooth` /
-  `ctl:airplane` / `ctl:volume`) still fall through to `on_action` (None on the
-  deck → logged). `panels.controls_screen` already shows live radio state; what's
-  missing is the dispatch branch + a confirm for the ones that can drop the deck's
-  own link. **← the last inert surface in the HMI.**
+- **C2. Controls**: ✅ wired (`panels.ctl_action` + `Runtime._confirm_ctl`).
+  `ctl:wifi` and `ctl:airplane` go behind a confirm — they reach the link the
+  deck is administered over; `ctl:bluetooth` and `ctl:volume` are one tap.
+  Each toggle rebuilds CONTROLS from a **fresh** read, so a radio that refuses
+  to come up shows as still off instead of lying.
+  - **Verified against the deck** (2026-07-26, kernel `6.18.19-edge-sun60iw2`):
+    `rfkill` reports `phy0`/`wlan` + `hci0`/`bluetooth`, sysfs types match
+    `_RFKILL_TYPES`, and the `wifi` / `bluetooth` / `all` write identifiers are
+    all accepted (rc=0). The `--output-json` flag is **rejected** by this
+    util-linux, but `radio_states()` reads sysfs first and tries `--json` before
+    `--output-json`, so nothing depends on it.
+  - **Volume is inert on this hardware, and not for a wiring reason: the deck has
+    no soundcard** (`--- no soundcards ---`). `volume_backend()` returns
+    `"amixer"` on `shutil.which` alone, so it claims a mixer it cannot attach —
+    `set_volume` fails and `ctl_action` returns `None`, which the runtime shows
+    as an "Unavailable" alert. Wiring is correct; the hardware is missing.
 - **C3. Settings**: ✅ all eight pages built and wired (see the contract above);
   theme writes `theme.json` + `fb-colors.json` and applies live, brightness steps
   the backlight, clock/screensaver write `prefs.json`, the input map hot-reloads.
@@ -188,17 +199,16 @@ blank flag.
 ```
 A1 ─┬─► B1 ─► B3 (done) ─► B2 (scrollback, open)
     └─► (A2 ─► A3 in a7s-cyberdeck, parallel)
-C2        ── independent, can land anytime (C1/C3 done)
+C2        ── ✅ done (Track C closed)
 D2        ── independent (D1, D3, F done)
 E (cutover) ── LAST; needs A1+B1, C*, and a green on-glass pass
 ```
 
 ## Immediate next actions (this repo, deck-independent)
-1. **C2 controls toggles** — the last surface that only logs; small, and it
-   closes Track C.
-2. **B2 scrollback** — the last piece of Track B.
-3. **On-glass pass** for settings + screensaver + BG jobs + the new editor and
-   boot splash, then **E**.
+1. **B2 scrollback** — the last piece of Track B, and now the only inert
+   surface left in the HMI.
+2. **On-glass pass** for settings + screensaver + BG jobs, the editor, the boot
+   splash and the new CONTROLS toggles, then **E**.
 
 Cadence (unchanged): tests + ruff + preview per step; batch ONE on-glass confirm
 per chunk; keep Textual bootable until E signs off. **On-glass gotchas:** fb0
