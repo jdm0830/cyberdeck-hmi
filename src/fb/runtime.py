@@ -206,6 +206,9 @@ class Runtime:
         self.focusables: list[RegionDef] = []
         self.live: list[_Live] = []
         self.anim: list[RegionDef] = []  # icon regions with >1 frame
+        # Last status-strip snapshot, and when to look again (see _refresh_statusbar).
+        self._sb_values: dict[str, str] | None = None
+        self._sb_due = 0.0
         self.focus: int | None = None  # logical focus (updated instantly by input)
         self._shown_focus: int | None = None  # focus currently painted on the panel
         self._last_focus_blit = 0.0  # monotonic time of the last focus repaint
@@ -287,6 +290,7 @@ class Runtime:
         self.comp.render(self.screen)
 
     _SB_KEYS = ("netstate", "batt", "clipcount", "jobs", "clock", "bt")
+    SB_INTERVAL = 3.0  # seconds between status-strip re-reads (drawing only on a change)
 
     def _inject_statusbar(self) -> None:
         """Add the live status-strip segments for screens that have a status bar.
@@ -301,8 +305,46 @@ class Runtime:
             return  # no status bar on this screen (e.g. an overlay)
         # network + clock always show; battery/clipboard/jobs only when present.
         values = {k: _safe_provider(self.providers.get(k)) for k in self._SB_KEYS}
+        self._sb_values = values  # the baseline :meth:`_refresh_statusbar` diffs against
         for spec in layout.build_statusbar(values):
             self.screen.regions.append(RegionDef.model_validate(spec))
+
+    def _refresh_statusbar(self, now: float) -> None:
+        """Rebuild the status strip when what it reports has changed.
+
+        Without this the strip is frozen from the moment the screen was built:
+        an icon's ``state`` is resolved once in :meth:`_bind_regions`, and which
+        icons exist at all is decided from a one-shot snapshot above. So
+        associating Wi-Fi or connecting a Bluetooth device left the panel
+        showing a grey radio until some *navigation* happened to rebuild the
+        screen — the bug being that the deck looked disconnected while working.
+
+        Rebuilding the whole strip rather than patching one icon covers both
+        halves: a radio that changed state, and an icon that should now exist.
+        It only runs when the snapshot actually differs, so the usual tick is a
+        few cheap provider reads and no drawing at all.
+        """
+        if self.screen is None or now < self._sb_due:
+            return
+        self._sb_due = now + self.SB_INTERVAL
+        if not any(r.id == "statusbar" for r in self.screen.regions):
+            return
+        values = {k: _safe_provider(self.providers.get(k)) for k in self._SB_KEYS}
+        if values == self._sb_values:
+            return
+        self._sb_values = values
+        stale = {r.id for r in self.screen.regions if r.id.startswith("sb-")}
+        self.screen.regions = [r for r in self.screen.regions if r.id not in stale]
+        self.live = [live for live in self.live if live.region.id not in stale]
+        self.anim = [r for r in self.anim if r.id not in stale]
+        fresh = [RegionDef.model_validate(spec) for spec in layout.build_statusbar(values)]
+        self.screen.regions.extend(fresh)
+        self._bind_regions(fresh)
+        # The strip spans the panel, so repainting it is a full-width blit —
+        # the one write shape that can't flood the fbtft SPI path.
+        box = self.comp.paint_region(self.screen, "statusbar")
+        if box is not None:
+            self._blit_bands([box])
 
     def _bind_live(self) -> None:
         """Find live text regions, resolve them once, and arm their refreshes.
@@ -313,37 +355,48 @@ class Runtime:
         binding but no ``refresh`` are resolved once here and never again.
         """
         assert self.screen is not None
-        now = self._now()
         self.live = []
         self.anim = []
-        if self.providers:
-            for region in self.screen.regions:
-                # Icons carry a {netstate}-style state binding; resolve it once at
-                # build time (rare-changing; every navigation rebuilds).
-                if region.icon is not None:
+        self._bind_regions(self.screen.regions)
+
+    def _bind_regions(self, regions: list[RegionDef]) -> None:
+        """Resolve *regions*' bindings and arm their refreshes, appending to
+        ``live``/``anim``.
+
+        Split out of :meth:`_bind_live` so the status strip can be re-bound on
+        its own. It must not be re-run over the whole screen: resolving writes
+        the rendered value back into ``region.text``, so a second pass would see
+        ``12:34`` instead of ``{clock}``, find no binding, and quietly drop the
+        region from ``live``. Only ``_Live.template`` still holds the original.
+        """
+        now = self._now()
+        for region in regions:
+            # Icons carry a {netstate}-style state binding. It is resolved here
+            # rather than per-tick; :meth:`_refresh_statusbar` re-runs this for
+            # the strip when the underlying state actually changes.
+            if region.icon is not None:
+                if self.providers:
                     state = region.icon.get("state")
                     if isinstance(state, str) and binding_keys(state, self.providers):
                         region.icon["state"] = render_template(state, self.providers)
-                    continue
-                if region.text is None:
-                    continue
-                template = region.text.get("value", "")
-                if not isinstance(template, str) or not binding_keys(template, self.providers):
-                    continue
-                value = render_template(template, self.providers)
-                region.text["value"] = value
-                self.live.append(
-                    _Live(region, template=template, interval=region.refresh, last=value, due=now)
-                )
-        # Animate only icons that are actually "live" — a disconnected (grey)
-        # RSS icon holds still; a connected one broadcasts.
-        self.anim = [
-            r
-            for r in self.screen.regions
-            if r.icon is not None
-            and int(r.icon.get("frames", 1)) > 1
-            and r.icon.get("state", "on") in ("on", "eth")
-        ]
+                # Animate only icons that are actually "live" — a disconnected
+                # (grey) RSS icon holds still; a connected one broadcasts.
+                if int(region.icon.get("frames", 1)) > 1 and region.icon.get("state", "on") in (
+                    "on",
+                    "eth",
+                ):
+                    self.anim.append(region)
+                continue
+            if not self.providers or region.text is None:
+                continue
+            template = region.text.get("value", "")
+            if not isinstance(template, str) or not binding_keys(template, self.providers):
+                continue
+            value = render_template(template, self.providers)
+            region.text["value"] = value
+            self.live.append(
+                _Live(region, template=template, interval=region.refresh, last=value, due=now)
+            )
 
     # --- modal overlay --------------------------------------------------------
 
@@ -385,16 +438,27 @@ class Runtime:
                 self.close_modal(False)
 
     def tick(self, now: float | None = None) -> None:
-        """Advance animations + re-evaluate due live regions; blit only changes."""
+        """Advance animations + re-evaluate due live regions; blit only changes.
+
+        Every push here goes through :meth:`_blit_bands`, so the writes are
+        full-width. This is the one repaint path that runs *forever* — the
+        status strip's RSS icon animates for as long as the deck is connected —
+        which makes it the last place a partial-width blit should survive: those
+        are what flood the fbtft SPI path (see ``error:fbtft-partial-blit-wedge``).
+        """
         if self.modal is not None or self.screen is None:
             return  # freeze while a dialog owns the screen
         now = self._now() if now is None else now
+        self._refresh_statusbar(now)
+        boxes: list[tuple[int, int, int, int]] = []
         for region in self.anim:
             frames = int(region.icon.get("frames", 1))  # type: ignore[union-attr]
             frame = int(now * ANIM_FPS) % frames
             if region.icon.get("frame") != frame:  # type: ignore[union-attr]
                 region.icon["frame"] = frame  # type: ignore[index]
-                self.comp.render_region(self.screen, region.id)
+                box = self.comp.paint_region(self.screen, region.id)
+                if box is not None:
+                    boxes.append(box)
         for live in self.live:
             if live.interval is None or now < live.due:
                 continue
@@ -404,7 +468,10 @@ class Runtime:
                 continue
             live.last = value
             live.region.text["value"] = value  # type: ignore[index]  # text is not None
-            self.comp.render_region(self.screen, live.region.id)
+            box = self.comp.paint_region(self.screen, live.region.id)
+            if box is not None:
+                boxes.append(box)
+        self._blit_bands(boxes)
 
     def _turn_page(self, delta: int) -> None:
         """Clamp to [0, pages-1]; re-expand + full render on an actual change."""
@@ -793,7 +860,7 @@ class Runtime:
             else:
                 self._background_terminal()
         elif isinstance(event, Key):
-            if event.keysym == "esc" and not (event.ctrl or event.alt):
+            if event.keysym == "backspace" and event.ctrl:
                 self._close_terminal()  # reserved for the HMI (see the docstring)
             else:
                 self.terminal.send(key_to_bytes(event))

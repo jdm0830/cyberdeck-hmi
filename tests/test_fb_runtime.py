@@ -1205,22 +1205,45 @@ def test_a_reattached_job_is_pumped_once_per_tick(bg_runtime: Runtime) -> None:
     assert len(pumps) == 1
 
 
-# ── terminal keyboard (Esc is the HMI's, Ctrl+[ is the child's) ──────────────
+# ── terminal keyboard (the child owns Esc; Ctrl+Backspace is the HMI's) ──────
 
 
-def test_bare_esc_leaves_the_terminal(bg_runtime: Runtime) -> None:
-    """With a keyboard attached this is the only way out — Back is touch/B/soft-0."""
+def test_ctrl_backspace_leaves_the_terminal(bg_runtime: Runtime) -> None:
+    """With a keyboard attached this is the way out — Back is touch/B/soft-0."""
     from src.fb.input import Key
 
     _run_tool(bg_runtime, "run:recon:nmap")
     assert bg_runtime.terminal is not None
-    bg_runtime.handle(Key("esc"))
+    bg_runtime.handle(Key("backspace", ctrl=True))
     assert bg_runtime.terminal is None
     assert bg_runtime.screen.id == "menu"
 
 
+def test_bare_esc_reaches_the_child(bg_runtime: Runtime) -> None:
+    """vim, less and htop all need Esc; a deck that eats it cannot run them."""
+    from src.fb.input import Key
+
+    _run_tool(bg_runtime, "run:recon:nmap")
+    sent: list[bytes] = []
+    bg_runtime.terminal.send = sent.append
+    bg_runtime.handle(Key("esc"))
+    assert sent == [b"\x1b"]
+    assert bg_runtime.terminal is not None  # and it did NOT back out
+
+
+def test_a_plain_backspace_still_edits(bg_runtime: Runtime) -> None:
+    """Only the *ctrl* combo is claimed — unmodified backspace is the child's."""
+    from src.fb.input import Key
+
+    _run_tool(bg_runtime, "run:recon:nmap")
+    sent: list[bytes] = []
+    bg_runtime.terminal.send = sent.append
+    bg_runtime.handle(Key("backspace"))
+    assert bg_runtime.terminal is not None and sent == [b"\x7f"]
+
+
 def test_ctrl_bracket_sends_a_literal_esc_to_the_child(bg_runtime: Runtime) -> None:
-    """The escape hatch for vim/less/htop: Ctrl+[ is 0x1b and must pass through."""
+    """Ctrl+[ is 0x1b and must still pass through unchanged."""
     from src.fb.input import Key
 
     _run_tool(bg_runtime, "run:recon:nmap")
@@ -1228,27 +1251,16 @@ def test_ctrl_bracket_sends_a_literal_esc_to_the_child(bg_runtime: Runtime) -> N
     bg_runtime.terminal.send = sent.append
     bg_runtime.handle(Key("[", "[", ctrl=True))
     assert sent == [b"\x1b"]
-    assert bg_runtime.terminal is not None  # and it did NOT back out
+    assert bg_runtime.terminal is not None
 
 
-def test_modified_esc_still_reaches_the_child(bg_runtime: Runtime) -> None:
-    """Only the *unmodified* key is claimed — a modified Esc passes through."""
-    from src.fb.input import Key
-
-    _run_tool(bg_runtime, "run:recon:nmap")
-    sent: list[bytes] = []
-    bg_runtime.terminal.send = sent.append
-    bg_runtime.handle(Key("esc", alt=True))
-    assert bg_runtime.terminal is not None and sent == [b"\x1b"]
-
-
-def test_the_terminal_bar_advertises_the_esc_rule() -> None:
+def test_the_terminal_bar_advertises_the_back_key() -> None:
     """An undiscoverable key binding is a bug — it has to be on the panel."""
     from src.fb.terminal import KEY_HINT, terminal_frame
 
     hint = next(r for r in terminal_frame("nmap").regions if r.id == "thint")
     assert hint.text["value"] == KEY_HINT
-    assert "esc" in KEY_HINT and "^[" in KEY_HINT
+    assert "back" in KEY_HINT and "esc" not in KEY_HINT.lower()
 
 
 def test_screensaver_hides_a_running_terminal_but_keeps_draining_it() -> None:
@@ -1357,3 +1369,107 @@ def test_an_unwired_ctl_action_is_inert_not_fatal() -> None:
     rt.show(SCREENS / "menu.yaml", push=False)
     rt.dispatch("ctl:bluetooth")  # no ctl_action wired
     assert rt.modal is None
+
+
+# ── the status strip keeps up with the radios ────────────────────────────────
+
+
+def test_a_wifi_association_updates_the_icon_without_navigating() -> None:
+    """The bug: the deck sat showing a grey radio while Wi-Fi was up and working.
+
+    Icon state resolves at build time and presence is a one-shot snapshot, so
+    before this the strip was frozen until some navigation rebuilt the screen.
+    """
+    values = _sb_values()  # netstate "off" -> grey
+    clock = FakeClock()
+    rt = _live_runtime(values, clock)
+    assert next(r for r in rt.screen.regions if r.id == "sb-net").icon["state"] == "off"
+
+    values["netstate"] = "on"  # associated, with an IP
+    clock.t += Runtime.SB_INTERVAL + 0.1
+    rt.tick()
+    assert next(r for r in rt.screen.regions if r.id == "sb-net").icon["state"] == "on"
+    assert rt.screen.id == "menu"  # and it never left the screen to do it
+
+
+def test_a_radio_coming_up_starts_the_icon_animating() -> None:
+    """A connected RSS icon broadcasts; the grey one holds still."""
+    values = _sb_values()
+    clock = FakeClock()
+    rt = _live_runtime(values, clock)
+    assert not any(r.id == "sb-net" for r in rt.anim)
+
+    values["netstate"] = "on"
+    clock.t += Runtime.SB_INTERVAL + 0.1
+    rt.tick()
+    assert any(r.id == "sb-net" for r in rt.anim)
+
+
+def test_a_bluetooth_connect_adds_an_icon_that_was_not_there() -> None:
+    """Presence, not just state: with no BT device the icon doesn't exist at all."""
+    values = {**_sb_values(), "bt": ""}
+    clock = FakeClock()
+    rt = _live_runtime(values, clock)
+    assert not any(r.id == "sb-bt" for r in rt.screen.regions)
+
+    values["bt"] = "on"  # a keyboard connects
+    clock.t += Runtime.SB_INTERVAL + 0.1
+    rt.tick()
+    assert any(r.id == "sb-bt" for r in rt.screen.regions)
+
+
+def test_the_strip_holds_still_when_the_radios_do() -> None:
+    """Re-reading providers is cheap; redrawing at 3s forever is not."""
+    clock = FakeClock()
+    rt = _live_runtime(_sb_values(), clock)
+    before = len(rt.fb.rect_blits)
+    clock.t += Runtime.SB_INTERVAL * 5
+    rt.tick()
+    assert len(rt.fb.rect_blits) == before
+
+
+def test_the_strip_repaint_is_full_width() -> None:
+    """Partial-width blits are what wedge the fbtft SPI path."""
+    from src.fb import layout
+
+    values = _sb_values()
+    clock = FakeClock()
+    rt = _live_runtime(values, clock)
+    values["netstate"] = "on"
+    clock.t += Runtime.SB_INTERVAL + 0.1
+    rt.tick()
+    x, _y, w, _h = rt.fb.rect_blits[-1]
+    assert (x, w) == (0, layout.PANEL_W)
+
+
+def test_rebuilding_the_strip_does_not_freeze_the_clock() -> None:
+    """`_bind_regions` writes rendered values back, so re-binding the *whole*
+    screen would leave "08:15" where "{clock}" was and silently drop it."""
+    values = _sb_values()
+    clock = FakeClock()
+    rt = _live_runtime(values, clock)
+
+    values["netstate"] = "on"  # force a strip rebuild
+    clock.t += Runtime.SB_INTERVAL + 0.1
+    rt.tick()
+
+    values["clock"] = "09:00"  # the clock must still be live afterwards
+    clock.t += 5
+    rt.tick()
+    assert next(r for r in rt.screen.regions if r.id == "sb-clock").text["value"] == "09:00"
+    assert {"sb-bat", "sb-clock"} <= {live.region.id for live in rt.live}
+
+
+def test_the_icon_animation_blits_full_width() -> None:
+    """This repaint runs for as long as the deck is connected, so of every blit
+    in the HMI it is the one that must not be partial-width."""
+    from src.fb import layout
+
+    clock = FakeClock()
+    rt = _live_runtime({**_sb_values(), "netstate": "on"}, clock)
+    before = len(rt.fb.rect_blits)
+    clock.t += 1.0
+    rt.tick()
+    assert len(rt.fb.rect_blits) > before
+    for x, _y, w, _h in rt.fb.rect_blits[before:]:
+        assert (x, w) == (0, layout.PANEL_W)
