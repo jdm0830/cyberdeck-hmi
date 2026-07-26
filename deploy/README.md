@@ -44,7 +44,7 @@ systemctl mask --now brltty.service brltty.socket
 Code is deployed from the dev box (the deck has no Gitea deploy key — one-way push):
 
 ```sh
-git archive HEAD | ssh root@192.168.220.239 'tar -x -C /opt/cyberdeck-tui'
+git archive HEAD | ssh root@192.168.220.151 'tar -x -C /opt/cyberdeck-tui'
 ```
 
 ## Calibrate touch (once)

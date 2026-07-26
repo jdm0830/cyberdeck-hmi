@@ -35,7 +35,7 @@ re-derive.
 
 ## Deck + workflow cheatsheet
 
-- **Deck:** `root@192.168.220.239` (host `a7s`), ed25519 key authorised
+- **Deck:** `root@192.168.220.151` (host `a7s`), ed25519 key authorised
   (BatchMode works). Code at `/opt/cyberdeck-tui`, venv `.venv` (py3.13.5,
   Pillow 12.3, numpy 2.5). Panel **320×240, stride 640, RGB565**.
 - **evdev on deck:** the venv CANNOT pip-build evdev (no headers). System
@@ -46,7 +46,7 @@ re-derive.
   `scp screens/*.yaml root@…:/opt/cyberdeck-tui/screens/`.
 - **Run the HMI on the panel** (fbterm/Textual must be down):
   ```sh
-  ssh root@192.168.220.239 'systemctl stop cyberdeck-tui.service fbrun 2>/dev/null; \
+  ssh root@192.168.220.151 'systemctl stop cyberdeck-tui.service fbrun 2>/dev/null; \
     for v in /sys/class/vtconsole/vtcon*; do case "$(cat $v/name 2>/dev/null)" in \
       *rame*buffer*) echo 0 > "$v/bind";; esac; done; \
     systemd-run --unit=fbrun --collect -p WorkingDirectory=/opt/cyberdeck-tui \
