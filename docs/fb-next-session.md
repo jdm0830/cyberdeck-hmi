@@ -12,11 +12,21 @@ screensaver trips and renders (D1 signed off by the user).
 
 Everything through Track F is built: screens, terminal, input (A1–A3), deck
 actions, Bluetooth, all 8 settings pages, the screensaver, and backgroundable
-tool runs. Branch `perf/no-scroll-spi-panel`, PR #2.
+tool runs. **All of it is merged to `main`** (PR #2, merge `8a1adcb`).
 
-**Last session closed the whole previous queue** — the terminal Esc bug, the
-command editor (with B3, the on-screen keyboard) and the boot splash. All three
-are code-complete and tested; **none of them has been seen on glass.**
+**Branch per unit of work from here.** PR #2 ran long enough to accumulate the
+whole HMI; the next change starts from `origin/main` and opens its own PR rather
+than reopening that one.
+
+**The previous queue is closed and merged** — the terminal Esc bug, the command
+editor (with B3, the on-screen keyboard) and the boot splash. A crash caught that
+work mid-refactor: the field had become one region per row (`row_id()`), four
+tests still asked for the old single `ed-text` region, and the recovery was
+entirely on the test side. Green at `b0359d6`, 763 passing.
+
+`main` is **deployed to the deck and running** (`fb-hmi.service` active). The
+splash fires on service start — the log line to look for is
+`boot splash: mode=skull 2.0s` — and it does not wedge the panel.
 
 ## 1. The on-glass pass — this is the queue now
 
@@ -24,15 +34,15 @@ Nothing below is a bug; it is all "built but never touched by a human on the
 actual panel". That backlog is now big enough to be the risk.
 
 **Not yet confirmed on glass:** the settings pages, theme recolour, the BG/reattach
-flow, **the command editor**, **the boot splash**, and **Esc-backs-out-of-the-
-terminal**. Worth one deliberate deploy-and-drive session.
+flow, **the command editor**, and **Esc-backs-out-of-the-terminal**. Worth one
+deliberate deploy-and-drive session. The buttons and joystick themselves are
+confirmed working, so it can be driven without the touchscreen.
 
 Things to actually check, in the order they'll bite:
 
-- **Boot splash** — reboot and watch. It should rain for ~2s then land on the
-  menu with no black frame between. Any button press should cut it short. If the
-  panel instead wedges, suspect the pacing: see the note in `play_boot_splash`
-  about `InputReader.poll` returning instantly with no devices registered.
+- **Boot splash** — it runs and doesn't hang the service, but *how it looks* is
+  unverified. Restart the unit and watch: it should rain for ~2s then land on the
+  menu with no black frame between, and any button press should cut it short.
 - **The on-screen keyboard's key size.** 31×27 px is about 5.5 mm × 4.8 mm on the
   2.8" panel. It is navigable by joystick regardless, but if fingers can't hit it
   reliably the fix is fewer, larger keys per row — not a calibration hunt.
@@ -42,10 +52,13 @@ Things to actually check, in the order they'll bite:
 
 ## 2. Still open from the roadmap
 
-- **C2 — controls toggles.** The last surface in the HMI that only logs.
+- **C2 — controls toggles.** The last surface in the HMI that only logs, and the
+  one confirmed to bite a user: the deck's journal carries
+  `unhandled action: ctl:airplane` from someone pressing it on glass.
   `panels.controls_screen` already shows live radio state; `ctl:*` has no
-  dispatch branch. Needs a confirm for the ones that can drop the deck's own
-  link (Wi-Fi, airplane).
+  dispatch branch in `runtime.py`. Needs a confirm for the ones that can drop the
+  deck's own link (Wi-Fi, airplane) — and note the AIC8800 combo radio hard-hangs
+  the deck, so toggling it is not a harmless experiment.
 - **B2 — terminal scrollback** (`pyte.HistoryScreen`). The last piece of Track B.
 - **E2 — reboot test.** Boot-start is configured but has never been proven by an
   actual reboot with someone watching the panel. The boot splash gives this a
@@ -66,13 +79,17 @@ Things to actually check, in the order they'll bite:
 
 ## 4. Known-external, not ours
 
-- **`deck-input.service` ordering cycle.** It declares both
-  `WantedBy=multi-user.target` and `After=multi-user.target`, so systemd drops a
-  job every boot — **buttons/joystick do not auto-start**. `fb-hmi.service`
-  dodges it (`Wants=` with no `After=`), but the daemon itself still needs
-  `After=multi-user.target` → `basic.target`. The file belongs to
-  **a7s-cyberdeck**; the user has not authorised editing it. *(This is also why
-  the boot splash must not rely on the input reader to pace its frames.)*
+- **`deck-input.service` ordering cycle — no longer reproducing.** The unit
+  declares both `WantedBy=multi-user.target` and `After=multi-user.target`, which
+  cost a session once. As of 2026-07-26 on the deck it comes up clean:
+  `deck-input.service` is **active**, `a7s-deck-buttons` enumerates, the HMI logs
+  `buttons=True`, and `journalctl -b | grep -ci "ordering cycle"` returns `0`.
+  **The buttons and joystick are hooked up and working on glass.** Keep
+  `fb-hmi.service` on `Wants=` with no `After=` anyway — it costs nothing and the
+  declaration that caused the cycle is still in the file, which belongs to
+  **a7s-cyberdeck**. *(Independently, the boot splash still must not rely on the
+  input reader to pace its frames: `InputReader.poll` returns instantly when no
+  devices are registered.)*
 - **AIC8800 BT/WiFi combo radio hard-hangs the deck.** Confirmed on a held
   BT-keyboard key. Not the fb path — the HMI survives 183k synthetic nav
   events/s. Tracked separately.

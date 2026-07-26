@@ -32,11 +32,13 @@ from the boot path (Textual kept present-but-disabled as documented fallback).
 | **Screensaver** (D1: idle → rain/Jack, dim, wake) | ✅ built (`src/fb/screensaver.py`), driven by `prefs.screensaver` |
 | **Background jobs** (BG detach, reattach, Jobs page) | ✅ built; a long scan no longer pins the panel |
 | CONTROLS quick toggles (`ctl:*`) | ⛔ live state shown, toggles still inert (→ Track C2) |
-| Phase 5 cutover (`fb-hmi.service`, retire fbterm) | ⛔ not started |
+| Phase 5 cutover (`fb-hmi.service`, retire fbterm) | 🔶 E1 done — the deck boots into the HMI; E2 (reboot test) and E3 (retire fbterm) open |
+| **Buttons + joystick auto-start** (`deck-input.service`) | ✅ active on boot, `a7s-deck-buttons` enumerates, HMI logs `buttons=True` |
 
-Pushed to PR #2: terminal + calibration (`fbecf30`, `3f7e417`), input docs
-(`87c704c`), A1 intent library (`fc90e02`), deck actions C (`0e61776`),
-Bluetooth + input hardening (`90879ad`).
+**All of the above is merged to `main`** — PR #2 (merge `8a1adcb`) closed out the
+whole direct-framebuffer HMI, ending with `b0359d6` (command editor, boot splash,
+terminal Esc). That PR ran long; **new work branches from `origin/main` and opens
+its own PR.**
 a7s A2/A3 firmware/daemon: uncommitted (local-only repo, deploy-gated).
 
 ## Settings pages — the contract
@@ -161,8 +163,13 @@ Back (soft-key 1 does the same):
     systemd "resolves" it by **silently deleting the UI's start job**, which is
     why nothing came up on boot (`journalctl -b | grep "ordering cycle"`).
     `fb-hmi.service` therefore uses `Wants=deck-input.service` with **no
-    `After=`**. The underlying `deck-input.service` bug is in the a7s-cyberdeck
-    project and is still unfixed — buttons don't auto-start on boot either.
+    `After=`**, and should keep doing so — the declaration that caused the cycle
+    is still in the a7s-cyberdeck file.
+  - **No longer reproducing (2026-07-26).** The deck now boots clean:
+    `deck-input.service` active, `a7s-deck-buttons` enumerated, HMI logging
+    `buttons=True`, and `journalctl -b | grep -ci "ordering cycle"` = `0`.
+    **Buttons and joystick do auto-start.** Check the grep before believing any
+    older note that says otherwise.
 - **E2.** ⛔ Reboot test with user watching. *(Partly earned: on 2026-07-26 the
   user confirmed the HMI up and the screensaver tripping on glass — but via a
   manual start, not an actual reboot.)*
