@@ -1,6 +1,7 @@
 # CyberDeck fb HMI — Settings. Paginated grid of the TUI settings items with
-# their icons. Actions fire set:<x> (stubbed until each detail screen is built).
-# Nav chrome (8 items over 2 pages). Geometry from tokens.
+# their icons. Every entry opens a page built by src/fb/settings_panels.py
+# (screen:<name> -> panels.screen_source); editing a value inside a page fires
+# set:<page>:<op>. Nav chrome (9 items over 2 pages). Geometry from tokens.
 id: settings
 background: bg
 chrome: { kind: nav, title: "SETTINGS", accent: accent }
@@ -9,12 +10,12 @@ regions:
     rect: [BODY_X, BODY_Y, BODY_W, BODY_H]
     grid: { columns: GRID_COLS, rows: GRID_ROWS, gap: GAP, tile_fill: surface, tile_color: text, text_size: 13 }
 items:
-  - { id: sysinfo, label: "▦ System Info", action: "set:sysinfo" }
-  - { id: display, label: "☀ Display", action: "set:display" }
-  - { id: clock, label: "◷ Clock", action: "set:clock" }
-  - { id: theme, label: "◈ Theme", action: "set:theme" }
-  - { id: vpn, label: "⌘ VPN", action: "set:vpn" }
-  - { id: jobs, label: "⚒ Jobs", action: "set:jobs" }
-  - { id: saver, label: "☂ Screensaver", action: "set:screensaver" }
-  - { id: input, label: "⌨ Input", action: "set:input" }
+  - { id: sysinfo, label: "▦ System Info", action: "screen:sysinfo" }
+  - { id: display, label: "☀ Display", action: "screen:display" }
+  - { id: clock, label: "◷ Clock", action: "screen:clock" }
+  - { id: theme, label: "◈ Theme", action: "screen:theme" }
+  - { id: vpn, label: "⌘ VPN", action: "screen:vpn" }
+  - { id: jobs, label: "⚒ Jobs", action: "screen:jobs" }
+  - { id: saver, label: "☂ Screensaver", action: "screen:screensaver" }
+  - { id: input, label: "⌨ Input", action: "screen:input" }
   - { id: bluetooth, label: "✷ Bluetooth", action: "screen:bluetooth" }

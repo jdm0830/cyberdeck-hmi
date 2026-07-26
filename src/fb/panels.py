@@ -188,4 +188,6 @@ def screen_source(name: str) -> dict[str, Any] | None:
         from src.fb.bluetooth_panel import bluetooth_screen
 
         return bluetooth_screen()
-    return None
+    from src.fb.settings_panels import settings_screen
+
+    return settings_screen(name)

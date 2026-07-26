@@ -14,9 +14,11 @@ blank timer powers the fbtft panel down otherwise), then dispatch:
   navigates back. A :class:`~src.fb.input.Key` from a typing keyboard drives the
   same navigation (arrows/Enter/Esc), and in the terminal goes to the PTY.
 
-Actions: ``screen:<name>`` loads ``<screens_dir>/<name>.yaml`` (the previous
-screen goes on a history stack for ``esc``); anything else is handed to the
-``on_action`` callback so the service layer stays pluggable.
+Actions: ``screen:<name>`` shows a built screen (``screen_source``) or loads
+``<screens_dir>/<name>.yaml``, with the previous screen on a history stack for
+``esc``; ``set:<page>:<op>`` applies a settings edit and repaints the page in
+place; anything else is handed to the ``on_action`` callback so the service
+layer stays pluggable.
 
 Entrypoint (deck)::
 
@@ -30,6 +32,7 @@ import logging
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
+from typing import TYPE_CHECKING, Any
 
 from src.fb import layout
 from src.fb.bindings import Provider, binding_keys, render_template
@@ -53,6 +56,9 @@ from src.fb.modal import Modal, build_modal, modal_box
 from src.fb.models import RegionDef, ScreenDef
 from src.fb.paginate import expand, page_count
 
+if TYPE_CHECKING:
+    from src.fb.screensaver import Screensaver
+
 logger = logging.getLogger(__name__)
 
 TICK = 0.05  # input poll timeout
@@ -68,6 +74,9 @@ FOCUS_THICKNESS = 3
 FOCUS_SETTLE = 0.12
 FOCUS_MAX_INTERVAL = 0.4
 ANIM_FPS = 1.5  # icon animation frame rate (gentle broadcast pulse)
+# Each detached tool holds a PTY fd + emulator; cap it so a stuck "background
+# everything" habit can't exhaust the runtime's descriptors.
+MAX_BACKGROUND = 4
 
 
 def _monotonic() -> float:
@@ -119,6 +128,9 @@ class Runtime:
         net_exec: Callable[[str], None] | None = None,
         bt_action: Callable[[str], dict | None] | None = None,
         bt_pair_command: Callable[[str], str] | None = None,
+        settings_action: Callable[[str], dict | None] | None = None,
+        settings_command: Callable[[str], tuple[str, str] | None] | None = None,
+        screensaver: Screensaver | None = None,
     ) -> None:
         self.fb = fb
         self.reader = reader
@@ -138,7 +150,14 @@ class Runtime:
         self.net_exec = net_exec
         self.bt_action = bt_action
         self.bt_pair_command = bt_pair_command
+        self.settings_action = settings_action
+        self.settings_command = settings_command
+        self.saver = screensaver
         self.terminal = None  # active TerminalController while a tool is running
+        # Detached tools, keyed by job id: still pumping, off-panel, listed on Jobs.
+        self.background: dict[int, Any] = {}
+        self._next_job_id = 0
+        self._activity = self._now()  # monotonic time of the last input event
         self.source: ScreenDef | None = None  # as loaded (grid + items intact)
         self.screen: ScreenDef | None = None  # expanded for the current page
         self.screen_path: Path | None = None
@@ -176,24 +195,35 @@ class Runtime:
         self._enter(source, loc=source, push=True)
 
     def _reshow(self, screen_dict: dict) -> None:
-        """Rebuild a built screen in place (no history push) — for live refreshes."""
-        source = ScreenDef.model_validate(layout.apply(screen_dict)).resolve()
-        self._enter(source, loc=source, push=False)
+        """Rebuild a built screen in place (no history push) — for live refreshes.
 
-    def _enter(self, source: ScreenDef, *, loc: Path | ScreenDef, push: bool) -> None:
+        Page and focus are carried over: a rebuild is the *same* screen with
+        fresher values (a toggled setting, a connected device), so it must not
+        throw the user back to page 1 or drop the focus ring mid-edit.
+        """
+        page, focus = self.page, self.focus
+        source = ScreenDef.model_validate(layout.apply(screen_dict)).resolve()
+        self._enter(source, loc=source, push=False, page=page)
+        if focus is not None and focus < len(self.focusables):
+            self._set_focus(focus)
+
+    def _enter(
+        self, source: ScreenDef, *, loc: Path | ScreenDef, push: bool, page: int = 0
+    ) -> None:
         """Make *source* current; remember *loc* so Back can restore it.
 
         A location is either a file ``Path`` (reloaded on Back) or an already
         resolved ``ScreenDef`` (a built screen, re-rendered as-is). This is the
-        one place the current screen and history are updated.
+        one place the current screen and history are updated. *page* is clamped
+        to what the new source actually has (an in-place rebuild can shrink it).
         """
         if push and self._loc is not None:
             self.history.append(self._loc)
         self.source = source
         self._loc = loc
         self.screen_path = loc if isinstance(loc, Path) else None
-        self.page = 0
         self.pages = page_count(source)
+        self.page = max(0, min(page, self.pages - 1))
         self._render_page()
 
     def _render_page(self) -> None:
@@ -359,7 +389,9 @@ class Runtime:
 
     def dispatch(self, action: str) -> None:
         """``screen:<name>`` navigates, ``page:*`` paginates, else ``on_action``."""
-        if action.startswith("screen:"):
+        if action == "screen:jobs":
+            self._show_built(self._jobs_screen())  # runtime-owned (see _jobs_screen)
+        elif action.startswith("screen:"):
             name = action.split(":", 1)[1]
             built = self.screen_source(name) if self.screen_source else None
             if built is not None:
@@ -386,6 +418,8 @@ class Runtime:
             self._confirm_net(action.split(":", 1)[1])
         elif action.startswith("bt:"):
             self._handle_bt(action.split(":", 1)[1])
+        elif action.startswith("set:"):
+            self._handle_set(action.split(":", 1)[1])
         elif action.startswith("clip:"):
             self._show_clip_entry(int(action.split(":", 1)[1]))
         elif self.on_action is not None:
@@ -434,21 +468,100 @@ class Runtime:
         """Kill the running tool and repaint the screen it was launched from."""
         if self.terminal is None:
             return
+        for job_id, controller in list(self.background.items()):
+            if controller is self.terminal:  # a reattached job — forget it too
+                del self.background[job_id]
         self.terminal.close()
         self.terminal = None
         self._render_page()
 
+    def _background_terminal(self) -> None:
+        """Detach the running tool: keep it pumping, give the panel back.
+
+        The controller stays alive (PTY + emulator), so the tool keeps running
+        and reattaching from the Jobs page shows its real current screen — that's
+        how you read the output of a scan you walked away from. An
+        already-finished tool has nothing to background; that's just a close.
+        """
+        if self.terminal is None:
+            return
+        if self.terminal.exited:
+            self._close_terminal()
+            return
+        if self.terminal in self.background.values():  # already detached, just hide it
+            self.terminal.visible = False
+            self.terminal = None
+            self._render_page()
+            return
+        if len(self.background) >= MAX_BACKGROUND:
+            self.open_modal(
+                Modal(
+                    title="Jobs",
+                    message=f"{MAX_BACKGROUND} background jobs already — close one first",
+                    cancel_label=None,
+                    confirm_label="OK",
+                ),
+                on_result=lambda _ok: None,
+            )
+            return
+        self._next_job_id += 1
+        self.terminal.visible = False
+        self.background[self._next_job_id] = self.terminal
+        self.terminal = None
+        self._render_page()
+
+    def _reattach(self, job_id: int) -> None:
+        """Bring a backgrounded job back to the panel."""
+        controller = self.background.get(job_id)
+        if controller is None:
+            return
+        self.terminal = controller
+        controller.redraw()
+
+    def background_jobs(self) -> list[tuple[int, str, bool]]:
+        """``(job_id, title, running)`` per detached terminal, oldest first.
+
+        Keyed by a job id rather than the pid: a finished job stays listed so its
+        output can still be read, and by then the kernel may have handed its pid
+        to something else.
+        """
+        return [(jid, c.title, not c.exited) for jid, c in self.background.items()]
+
+    def _pump_terminals(self) -> None:
+        """Advance the on-panel terminal and every detached one — **once each**.
+
+        A reattached job is both ``self.terminal`` and a ``background`` entry;
+        pumping it twice a tick would double its blit rate, which is exactly the
+        SPI flood that wedges fbtft. Only the visible one paints.
+        """
+        pumped: set[int] = set()
+        if self.terminal is not None:
+            self.terminal.pump()
+            pumped.add(id(self.terminal))
+        for controller in list(self.background.values()):
+            if id(controller) not in pumped:
+                controller.pump()
+
     def _handle_terminal(self, event: Event) -> None:
-        """While a terminal is up: Back closes it; keys go to the PTY."""
+        """While a terminal is up: Back closes it, BG detaches it, keys go to the PTY."""
         assert self.terminal is not None
         if isinstance(event, TouchTap):
             if self.terminal.frame is None:
                 return
             region = hit_test(self.terminal.frame, event.x, event.y)
-            if region is not None and (region.touch or {}).get("action") == "back":
+            action = (region.touch or {}).get("action") if region is not None else None
+            if action == "back":
                 self._close_terminal()
+            elif action == "term:bg":
+                self._background_terminal()
         elif isinstance(event, Back):
             self._close_terminal()  # controller B / touch Back bar — NOT keyboard Esc
+        elif isinstance(event, Soft):
+            # Soft 0 is Back everywhere; 1 detaches, matching the on-screen buttons.
+            if event.index == 0:
+                self._close_terminal()
+            else:
+                self._background_terminal()
         elif isinstance(event, Key):
             self.terminal.send(key_to_bytes(event))  # everything (incl. Esc) → PTY
 
@@ -497,9 +610,112 @@ class Runtime:
         if screen is not None:
             self._reshow(screen)
 
+    # --- jobs -----------------------------------------------------------------
+
+    def _jobs_screen(self) -> dict:
+        """Build the Jobs page. **The runtime owns it** — it owns live terminals.
+
+        The page merges the process-wide detached-job registry with this
+        runtime's backgrounded terminals, which only it can see; so both showing
+        the page and acting on a row go through here rather than through
+        ``settings_action`` like every other settings page.
+        """
+        from src.fb.settings_panels import jobs_screen
+
+        return jobs_screen(self.background_jobs())
+
+    def _handle_jobs(self, op: str) -> None:
+        """``open:<job>`` reattaches a detached terminal; ``kill:<pid>`` ends a
+        registry job.
+
+        Only registry jobs are killed from here — a detached terminal is killed
+        by reattaching and pressing Back, so you always see what you're ending.
+        """
+        action, _, arg = op.partition(":")
+        number = int(arg) if arg.isdigit() else None
+        if action == "open" and number is not None:
+            self._reattach(number)
+            return
+        if action == "kill" and number is not None:
+            from src.services.jobs import registry
+
+            registry.kill(number)
+        elif action != "refresh":
+            logger.info("unhandled jobs op: %s", op)
+            return
+        self._reshow(self._jobs_screen())
+
+    def _handle_set(self, rest: str) -> None:
+        """A settings edit (``set:<page>:<op>``): apply it, repaint the page.
+
+        Ops that need a real terminal (tailscale auth) are claimed first by
+        ``settings_command``; the rest mutate a store and hand back the rebuilt
+        page. A theme op rewrites ``fb-colors.json``, so the palette is re-read
+        before the repaint — the new colours land on the same frame. Jobs ops go
+        to :meth:`_handle_jobs`, which can see this runtime's own terminals.
+        """
+        if rest.startswith("jobs:"):
+            self._handle_jobs(rest.split(":", 1)[1])
+            return
+        if self.settings_command is not None:
+            command = self.settings_command(rest)
+            if command is not None:
+                self._launch_terminal(*command)
+                return
+        if self.settings_action is None:
+            logger.info("set %s ignored — no settings_action wired", rest)
+            return
+        screen = self.settings_action(rest)
+        if screen is None:
+            logger.info("unhandled setting: %s", rest)
+            return
+        if rest.startswith("theme:"):
+            self.reload_colors()
+        self._reshow(screen)
+
+    def reload_colors(self) -> None:
+        """Re-read ``fb-colors.json`` so a theme change applies to the live HMI."""
+        self.prefs = ColorStore().load()
+        self.comp.prefs = self.prefs
+
+    # --- screensaver ----------------------------------------------------------
+
+    def _idle_check(self, now: float) -> None:
+        """Trip the screensaver once input has been quiet for long enough.
+
+        Not while a modal is up: that dialog is waiting on an answer, and
+        painting rain over it would strand the confirmation off-screen.
+        """
+        saver = self.saver
+        if saver is None or saver.active or not saver.enabled or self.modal is not None:
+            return
+        if now - self._activity < saver.idle_seconds:
+            return
+        if self.terminal is not None:
+            # Keep draining its PTY (a chatty tool would otherwise block on a
+            # full pipe) but stop it painting — the rain owns the panel now.
+            self.terminal.visible = False
+        saver.start(now)
+
+    def _wake(self) -> None:
+        """Dismiss the screensaver and repaint whatever it covered."""
+        if self.saver is None:
+            return
+        self.saver.stop()
+        if self.terminal is not None:
+            self.terminal.redraw()
+        elif self.screen is not None:
+            self._render_page()
+            if self.modal is not None:
+                self.comp.render_overlay(self.modal.regions, modal_box())
+
     # --- input ------------------------------------------------------------------
 
     def handle(self, event: Event) -> None:
+        self._activity = self._now()
+        if self.saver is not None and self.saver.active:
+            self._wake()  # the event that wakes the panel is consumed, not acted on
+            return
         if self.terminal is not None:
             self._handle_terminal(event)
             return
@@ -619,6 +835,8 @@ class Runtime:
         """
         if self.screen is None or self.modal is not None or self.terminal is not None:
             return
+        if self.saver is not None and self.saver.active:
+            return  # the rain owns the panel
         if self.focus == self._shown_focus:
             return
         now = self._now() if now is None else now
@@ -677,16 +895,22 @@ class Runtime:
         while self.running:
             for event in self.reader.poll(timeout=TICK):
                 self.handle(event)
-            self._refresh_focus()  # flush any focus move the debounce deferred
-            if self.terminal is not None:
-                self.terminal.pump()
-            else:
-                self.tick()
             now = self._now()
+            self._pump_terminals()  # on-panel + detached tools keep advancing
+            saving = self.saver is not None and self.saver.active
+            if saving:
+                self.saver.tick(now)  # type: ignore[union-attr]  # saving implies not None
+            else:
+                self._refresh_focus()  # flush any focus move the debounce deferred
+                if self.terminal is None:
+                    self.tick()
+                self._idle_check(now)
             if rescan is not None and now >= next_rescan:
                 rescan()  # pick up a freshly-paired BT keyboard/mouse
                 next_rescan = now + self.RESCAN_INTERVAL
-            if now >= next_unblank:  # keep the panel awake — but don't poke fbtft every tick
+            # Keep the panel awake — but don't poke fbtft every tick, and leave it
+            # to the screensaver while that owns the frame.
+            if not saving and now >= next_unblank:
                 self.fb.unblank()
                 next_unblank = now + UNBLANK_INTERVAL
 
@@ -710,7 +934,12 @@ def main(argv: list[str] | None = None) -> None:
     from src.fb.deck_actions import net_exec, power_exec
     from src.fb.panels import screen_source
     from src.fb.providers import default_providers
+    from src.fb.screensaver import Screensaver
+    from src.fb.settings_panels import set_action, set_command
+    from src.services.backlight import discover
+    from src.services.prefs import PrefsStore
 
+    saver_cfg = PrefsStore().load().screensaver
     runtime = Runtime(
         fb,
         reader,
@@ -725,15 +954,36 @@ def main(argv: list[str] | None = None) -> None:
         net_exec=net_exec,
         bt_action=bt_action,
         bt_pair_command=bt_pair_command,
+        settings_action=set_action,
+        settings_command=set_command,
+        screensaver=Screensaver(fb, saver_cfg, backlight=discover()),
     )
+    # The status-bar jobs count spans both sources: detached terminals (which
+    # only this runtime can see) and the process-wide detached-job registry.
+    base_jobs = runtime.providers["jobs"]
+    runtime.providers["jobs"] = lambda: _jobs_count(runtime, base_jobs)
+    logger.info("screensaver: mode=%s idle=%ss", saver_cfg.mode, saver_cfg.idle_seconds)
     runtime.show(entry, push=False)
     try:
         runtime.run()
     except KeyboardInterrupt:
         pass
     finally:
+        for controller in runtime.background.values():
+            controller.close()
+        if runtime.terminal is not None:
+            runtime.terminal.close()
         reader.close()
         fb.close()
+
+
+def _jobs_count(runtime: Runtime, base: Provider) -> str:
+    """Detached terminals + registry jobs, as the status-bar text (blank if none)."""
+    total = len(runtime.background)
+    registry_count = _safe_provider(base)
+    if registry_count.isdigit():
+        total += int(registry_count)
+    return str(total) if total else ""
 
 
 if __name__ == "__main__":

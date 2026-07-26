@@ -117,7 +117,7 @@ class CyberDeckApp(App):
         self.install_screen(ThemeScreen(), name="theme")
         self.install_screen(VpnScreen(), name="vpn")
         self.install_screen(JobsScreen(), name="jobs")
-        self.install_screen(ScreenSaverScreen(), name="screensaver")
+        self.install_screen(ScreenSaverScreen(mode=self.prefs.screensaver.mode), name="screensaver")
         self.install_screen(ControlCenterScreen(), name="controls")
         self.install_screen(NetworkModesScreen(), name="netmodes")
         self.install_screen(NetworkScreen(), name="network")
@@ -130,18 +130,21 @@ class CyberDeckApp(App):
             exclusive=False,
         )
 
-        # Dim + show the screensaver after a period of inactivity.
-        from .services.backlight import discover
-        from .services.idle_watcher import IdleWatcher
+        # Dim + show the screensaver after a period of inactivity, per the
+        # user's Screensaver settings (mode "off" disables the watcher).
+        saver = self.prefs.screensaver
+        if saver.enabled:
+            from .services.backlight import discover
+            from .services.idle_watcher import IdleWatcher
 
-        self._idle = IdleWatcher(
-            self,
-            screen_name="screensaver",
-            idle_seconds=120,
-            backlight=discover(),
-            dim_percent=10,
-        )
-        self._idle.start()
+            self._idle = IdleWatcher(
+                self,
+                screen_name="screensaver",
+                idle_seconds=saver.idle_seconds,
+                backlight=discover(),
+                dim_percent=saver.dim_percent,
+            )
+            self._idle.start()
 
         # Push the loader as the first screen
         self.push_screen("loader")

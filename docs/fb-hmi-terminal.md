@@ -93,6 +93,7 @@ a single tool.
 - **Chrome**: host it as a screen kind (or an overlay) with the bottom-bar
   **Back** = send SIGTERM/close the PTY and pop to the previous screen. This is
   the "consistent back button" the user asked for. Possibly a thin title too.
+  *(Built, plus a **BG** button beside it — see "Backgrounding" below.)*
 - **Wire `run:<cat>:<tool>`** in `runtime.dispatch` to open this terminal screen
   with the tool's command (mirror how `cat:`/`tool:` open built screens).
 
@@ -129,6 +130,22 @@ a single tool.
 5. **Exit/lifecycle.** Back must reliably SIGTERM/kill the child, drain the PTY,
    restore the previous screen, and re-arm the HMI input loop.
 
+## Backgrounding (built)
+
+Back kills, which made the panel a hostage to any slow tool. The bottom bar now
+also has **BG** (soft-key 1 does the same): the `TerminalController` stays alive
+with `visible = False`, so `Runtime._pump_background` keeps reading its PTY and
+advancing the pyte screen off-panel while the user navigates elsewhere.
+
+- `Runtime.background` maps a **job id** (not a pid — a finished job outlives its
+  pid and stays readable) to the controller; `MAX_BACKGROUND` caps it at 4,
+  because each holds a PTY fd.
+- The Jobs settings page merges those with the `run_detached` registry. Tapping a
+  detached run fires `set:jobs:open:<id>` → `TerminalController.redraw()`, a full
+  repaint of frame + every row from the emulator's current state.
+- `pump()` is the same call in both states; only the blit is skipped when hidden,
+  so a reattach can never show a stale screen.
+
 ## Reuse / references
 
 - Rendering & fonts: `src/fb/compositor.py` (`_paint_text`, font cache),
@@ -148,7 +165,7 @@ a single tool.
 
 ## Deck + workflow cheatsheet
 
-- **Deck:** `root@192.168.220.239` (host `a7s`), ed25519 key (BatchMode works).
+- **Deck:** `root@192.168.220.151` (host `a7s`), ed25519 key (BatchMode works).
   Code at `/opt/cyberdeck-tui`, venv `.venv` (py3.13, Pillow, numpy). Panel
   **320×240, stride 640, RGB565**. `fb0 memory ≠ glass` — never validate the
   panel by reading fb0 over SSH; only the user's eyes are ground truth.
@@ -159,7 +176,7 @@ a single tool.
   `scp screens/*.yaml …/screens/`.
 - **Run the HMI** (fbterm/Textual must be down; unbind fbcon):
   ```sh
-  ssh root@192.168.220.239 'systemctl stop cyberdeck-tui.service fbrun 2>/dev/null; \
+  ssh root@192.168.220.151 'systemctl stop cyberdeck-tui.service fbrun 2>/dev/null; \
     for v in /sys/class/vtconsole/vtcon*; do case "$(cat $v/name 2>/dev/null)" in \
       *rame*buffer*) echo 0 > "$v/bind";; esac; done; \
     systemd-run --unit=fbrun --collect -p WorkingDirectory=/opt/cyberdeck-tui \

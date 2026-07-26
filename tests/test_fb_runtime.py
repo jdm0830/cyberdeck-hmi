@@ -561,3 +561,399 @@ def test_unknown_category_is_still_backable() -> None:
     assert rt.screen.id == "cat-ghost"
     rt.dispatch("back")
     assert rt.screen.id == "explore"
+
+
+# ── settings edits (set:<page>:<op>) ─────────────────────────────────────────
+
+
+def _settings_page(rows: int = 8) -> dict:
+    """A built page with a paginated grid, for reshow page/focus assertions."""
+    return {
+        "id": "settings-page",
+        "background": "bg",
+        "chrome": {"kind": "nav", "title": "PAGE"},
+        "regions": [
+            {
+                "id": "grid",
+                "rect": ["BODY_X", "BODY_Y", "BODY_W", "BODY_H"],
+                "grid": {"columns": 1, "rows": 3, "gap": "GAP"},
+            }
+        ],
+        "items": [{"id": str(i), "label": f"row {i}", "action": f"set:x:{i}"} for i in range(rows)],
+    }
+
+
+def _settings_runtime(action=None, command=None) -> tuple[Runtime, list[str]]:
+    seen: list[str] = []
+
+    def settings_action(rest: str) -> dict | None:
+        seen.append(rest)
+        return _settings_page() if action is None else action(rest)
+
+    rt = Runtime(
+        FakeFB(),
+        FakeReader(),
+        screens_dir=SCREENS,
+        settings_action=settings_action,
+        settings_command=command,
+    )
+    rt.show(SCREENS / "menu.yaml", push=False)
+    return rt, seen
+
+
+def test_set_action_repaints_the_page_without_pushing_history() -> None:
+    rt, seen = _settings_runtime()
+    blits = rt.fb.full_blits
+    rt.dispatch("set:clock:format")
+    assert seen == ["clock:format"]
+    assert rt.screen is not None and rt.screen.id == "settings-page"
+    assert rt.fb.full_blits > blits
+    assert rt.history == []  # an edit is a refresh, not a navigation
+
+
+def test_set_action_keeps_the_current_page_and_focus() -> None:
+    """Cycling a value on page 3 must not throw the user back to page 1."""
+    rt, _ = _settings_runtime()
+    rt.dispatch("set:input:button:A")  # enter the built page
+    rt.dispatch("page:next")
+    rt._set_focus(1)
+    assert (rt.page, rt.focus) == (1, 1)
+    rt.dispatch("set:input:button:B")  # edit from page 2
+    assert (rt.page, rt.focus) == (1, 1)
+
+
+def test_reshow_clamps_a_page_that_no_longer_exists() -> None:
+    """A rebuild can shrink the list (a device dropped); the page index follows."""
+    pages = [_settings_page(8), _settings_page(2)]
+    rt, _ = _settings_runtime(action=lambda rest: pages.pop(0))
+    rt.dispatch("set:input:button:A")
+    rt.dispatch("page:next")
+    rt.dispatch("page:next")
+    assert rt.page == 2
+    rt.dispatch("set:input:button:B")  # rebuild with only one page of items
+    assert rt.page == 0 and rt.pages == 1
+
+
+def test_theme_edit_reloads_the_palette(monkeypatch: pytest.MonkeyPatch) -> None:
+    rt, _ = _settings_runtime()
+    reloads: list[int] = []
+    monkeypatch.setattr(rt, "reload_colors", lambda: reloads.append(1))
+    rt.dispatch("set:clock:format")
+    assert reloads == []  # only theme ops need the palette re-read
+    rt.dispatch("set:theme:palette")
+    assert reloads == [1]
+
+
+def test_reload_colors_applies_to_the_compositor(tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import json
+
+    colors = tmp_path / "fb-colors.json"
+    colors.write_text(json.dumps({"accent": "#ff00ff"}))
+    monkeypatch.setenv("CYBERDECK_FB_COLORS", str(colors))
+    rt, _ = _settings_runtime()
+    rt.reload_colors()
+    assert rt.prefs["accent"] == "#ff00ff"
+    assert rt.comp.prefs is rt.prefs
+
+
+def test_terminal_ops_take_precedence_over_the_edit_hook() -> None:
+    rt, seen = _settings_runtime(
+        command=lambda rest: ("echo hi", "vpn") if rest == "vpn:up" else None
+    )
+    rt.dispatch("set:vpn:up")
+    try:
+        assert rt.terminal is not None  # ran in the terminal
+        assert seen == []  # and never reached settings_action
+    finally:
+        if rt.terminal is not None:
+            rt.terminal.close()
+
+
+def test_unhandled_setting_leaves_the_screen_alone() -> None:
+    rt, _ = _settings_runtime(action=lambda rest: None)
+    rt.dispatch("set:clock:nope")
+    assert rt.screen is not None and rt.screen.id == "menu"
+
+
+def test_set_without_a_hook_is_a_no_op() -> None:
+    rt = Runtime(FakeFB(), FakeReader(), screens_dir=SCREENS)
+    rt.show(SCREENS / "menu.yaml", push=False)
+    rt.dispatch("set:clock:format")  # no settings_action wired
+    assert rt.screen is not None and rt.screen.id == "menu"
+
+
+# ── screensaver (idle -> rain -> wake) ───────────────────────────────────────
+
+
+def _saver_runtime(cfg=None, clock=None):
+    from src.fb.screensaver import Screensaver
+    from src.services.prefs import ScreensaverConfig
+
+    fb = FakeFB()
+    fb.unblank = lambda: None  # FakeFB counts unblanks; the saver pokes its own
+    saver = Screensaver(fb, cfg or ScreensaverConfig(idle_seconds=30))
+    rt = Runtime(fb, FakeReader(), screens_dir=SCREENS, screensaver=saver, time_fn=clock)
+    rt.show(SCREENS / "menu.yaml", push=False)
+    return rt, saver
+
+
+class Clock:
+    """A hand-cranked monotonic clock so idle timing is exact, not slept for."""
+
+    def __init__(self) -> None:
+        self.t = 1000.0
+
+    def __call__(self) -> float:
+        return self.t
+
+
+def test_idle_trips_the_screensaver() -> None:
+    clock = Clock()
+    rt, saver = _saver_runtime(clock=clock)
+    rt._idle_check(clock.t)
+    assert not saver.active  # nothing has been idle yet
+    clock.t += 30
+    rt._idle_check(clock.t)
+    assert saver.active
+
+
+def test_input_defers_the_trip() -> None:
+    from src.fb.input import Nav
+
+    clock = Clock()
+    rt, saver = _saver_runtime(clock=clock)
+    clock.t += 29
+    rt.handle(Nav("down"))  # activity resets the countdown
+    clock.t += 29
+    rt._idle_check(clock.t)
+    assert not saver.active
+
+
+def test_a_modal_blocks_the_screensaver() -> None:
+    """A dialog is waiting on an answer — don't paint rain over the question."""
+    clock = Clock()
+    rt, saver = _saver_runtime(clock=clock)
+    rt.dispatch("pow:reboot")  # opens a confirm
+    clock.t += 60
+    rt._idle_check(clock.t)
+    assert not saver.active and rt.modal is not None
+
+
+def test_any_event_wakes_and_is_swallowed() -> None:
+    from src.fb.input import TouchTap
+
+    clock = Clock()
+    rt, saver = _saver_runtime(clock=clock)
+    clock.t += 30
+    rt._idle_check(clock.t)
+    assert saver.active
+    blits = rt.fb.full_blits
+    rt.handle(TouchTap(200, 50))  # would normally open Explore
+    assert not saver.active
+    assert rt.screen.id == "menu"  # the waking tap did not also activate a tile
+    assert rt.fb.full_blits > blits  # the screen underneath was repainted
+
+
+def test_disabled_screensaver_never_trips() -> None:
+    from src.services.prefs import ScreensaverConfig
+
+    clock = Clock()
+    rt, saver = _saver_runtime(ScreensaverConfig(mode="off"), clock=clock)
+    clock.t += 10_000
+    rt._idle_check(clock.t)
+    assert not saver.active
+
+
+def test_focus_ring_is_not_painted_under_the_rain() -> None:
+    clock = Clock()
+    rt, saver = _saver_runtime(clock=clock)
+    clock.t += 30
+    rt._idle_check(clock.t)
+    rt.focus = 0  # pretend a move was pending when it tripped
+    rt._shown_focus = None
+    rect_blits = len(rt.fb.rect_blits)
+    rt._refresh_focus(clock.t)
+    assert len(rt.fb.rect_blits) == rect_blits
+
+
+# ── background jobs (BG detach / reattach) ───────────────────────────────────
+
+
+def _pump_until_exit(controller, timeout: float = 5.0) -> None:
+    """Drive the emulator until the child has exited (a real fork/exec races)."""
+    import time
+
+    deadline = time.monotonic() + timeout
+    while not controller.exited and time.monotonic() < deadline:
+        controller.pump()
+        time.sleep(0.01)
+    assert controller.exited, "the child never exited"
+
+
+@pytest.fixture
+def bg_runtime():
+    """A runtime whose tools are trivial shell commands, cleaned up after."""
+    rt = Runtime(
+        FakeFB(),
+        FakeReader(),
+        screens_dir=SCREENS,
+        command_source=lambda cat, tool: ("sleep 30", f"{cat}/{tool}"),
+    )
+    rt.show(SCREENS / "menu.yaml", push=False)
+    yield rt
+    for controller in list(rt.background.values()):
+        controller.close()
+    if rt.terminal is not None:
+        rt.terminal.close()
+
+
+def test_bg_detaches_the_tool_and_frees_the_panel(bg_runtime: Runtime) -> None:
+    bg_runtime.dispatch("run:recon:nmap")
+    assert bg_runtime.terminal is not None
+    bg_runtime._background_terminal()
+    assert bg_runtime.terminal is None  # the panel is back
+    assert bg_runtime.screen.id == "menu"
+    jobs = bg_runtime.background_jobs()
+    assert len(jobs) == 1
+    _job_id, title, running = jobs[0]
+    assert title == "recon/nmap" and running
+
+
+def test_bg_button_tap_detaches(bg_runtime: Runtime) -> None:
+    from src.fb.input import TouchTap
+    from src.fb.terminal import BG_W, BG_X
+
+    bg_runtime.dispatch("run:recon:nmap")
+    frame = bg_runtime.terminal.frame
+    from src.fb import layout
+
+    bg_runtime.handle(TouchTap(BG_X + BG_W // 2, layout.BTN_Y + layout.BTN_H // 2))
+    assert bg_runtime.terminal is None and len(bg_runtime.background) == 1
+    assert frame is not None
+
+
+def test_a_detached_tool_keeps_running_and_reattaches(bg_runtime: Runtime) -> None:
+    bg_runtime.dispatch("run:recon:nmap")
+    controller = bg_runtime.terminal
+    bg_runtime._background_terminal()
+    bg_runtime._pump_terminals()  # the loop keeps advancing it off-panel
+    assert not controller.exited
+    assert not controller.visible
+
+    job_id = bg_runtime.background_jobs()[0][0]
+    bg_runtime.dispatch(f"set:jobs:open:{job_id}")
+    assert bg_runtime.terminal is controller and controller.visible
+
+
+def test_back_on_a_reattached_job_kills_and_forgets_it(bg_runtime: Runtime) -> None:
+    from src.fb.input import Back
+
+    bg_runtime.dispatch("run:recon:nmap")
+    bg_runtime._background_terminal()
+    job_id = bg_runtime.background_jobs()[0][0]
+    bg_runtime.dispatch(f"set:jobs:open:{job_id}")
+    bg_runtime.handle(Back())
+    assert bg_runtime.terminal is None and bg_runtime.background == {}
+
+
+def test_jobs_screen_lists_detached_terminals(bg_runtime: Runtime) -> None:
+    bg_runtime.dispatch("run:recon:nmap")
+    bg_runtime._background_terminal()
+    bg_runtime.dispatch("screen:jobs")
+    assert bg_runtime.screen.id == "jobs"
+    actions = [item.action for item in bg_runtime.source.items]
+    job_id = bg_runtime.background_jobs()[0][0]
+    assert actions == ["set:jobs:refresh", f"set:jobs:open:{job_id}"]
+
+
+def test_backgrounding_is_capped(bg_runtime: Runtime) -> None:
+    from src.fb.runtime import MAX_BACKGROUND
+
+    for i in range(MAX_BACKGROUND):
+        bg_runtime.dispatch(f"run:recon:tool{i}")
+        bg_runtime._background_terminal()
+    assert len(bg_runtime.background) == MAX_BACKGROUND
+
+    bg_runtime.dispatch("run:recon:onemore")
+    bg_runtime._background_terminal()
+    assert bg_runtime.modal is not None  # refused with an explanation
+    assert bg_runtime.terminal is not None  # and the tool is still on the panel
+    assert len(bg_runtime.background) == MAX_BACKGROUND
+    bg_runtime.close_modal(True)
+
+
+def test_backgrounding_a_finished_tool_just_closes_it() -> None:
+    rt = Runtime(
+        FakeFB(),
+        FakeReader(),
+        screens_dir=SCREENS,
+        command_source=lambda cat, tool: ("true", "done-tool"),
+    )
+    rt.show(SCREENS / "menu.yaml", push=False)
+    rt.dispatch("run:recon:quick")
+    _pump_until_exit(rt.terminal)
+    rt._background_terminal()
+    assert rt.terminal is None and rt.background == {}
+
+
+def test_a_second_bg_on_a_reattached_job_does_not_duplicate_it(bg_runtime: Runtime) -> None:
+    bg_runtime.dispatch("run:recon:nmap")
+    bg_runtime._background_terminal()
+    job_id = bg_runtime.background_jobs()[0][0]
+    bg_runtime.dispatch(f"set:jobs:open:{job_id}")
+    bg_runtime._background_terminal()
+    assert len(bg_runtime.background) == 1
+    assert bg_runtime.terminal is None
+
+
+def test_a_reattached_job_is_pumped_once_per_tick(bg_runtime: Runtime) -> None:
+    """It's both `terminal` and a `background` entry — double-pumping it would
+    double its blit rate, which is the SPI flood that wedges fbtft."""
+    bg_runtime.dispatch("run:recon:nmap")
+    bg_runtime._background_terminal()
+    job_id = bg_runtime.background_jobs()[0][0]
+    bg_runtime.dispatch(f"set:jobs:open:{job_id}")
+
+    controller = bg_runtime.terminal
+    real_pump, pumps = controller.pump, []
+
+    def counting_pump() -> None:
+        pumps.append(1)
+        real_pump()
+
+    controller.pump = counting_pump
+    bg_runtime._pump_terminals()
+    assert len(pumps) == 1
+
+
+def test_screensaver_hides_a_running_terminal_but_keeps_draining_it() -> None:
+    """A chatty tool must keep being read while the rain is up, or it blocks on
+    a full pipe — it just must not paint."""
+    from src.fb.screensaver import Screensaver
+    from src.services.prefs import ScreensaverConfig
+
+    clock = Clock()
+    fb = FakeFB()
+    fb.unblank = lambda: None
+    rt = Runtime(
+        fb,
+        FakeReader(),
+        screens_dir=SCREENS,
+        command_source=lambda cat, tool: ("sleep 30", "noisy"),
+        screensaver=Screensaver(fb, ScreensaverConfig(idle_seconds=30)),
+        time_fn=clock,
+    )
+    rt.show(SCREENS / "menu.yaml", push=False)
+    try:
+        rt.dispatch("run:recon:nmap")
+        clock.t += 30
+        rt._idle_check(clock.t)
+        assert rt.saver.active
+        assert rt.terminal is not None and not rt.terminal.visible  # still pumped, not painted
+
+        rt._pump_terminals()  # must not paint over the rain
+        rt.handle(Back())  # wake
+        assert not rt.saver.active and rt.terminal.visible  # back on the panel
+    finally:
+        if rt.terminal is not None:
+            rt.terminal.close()

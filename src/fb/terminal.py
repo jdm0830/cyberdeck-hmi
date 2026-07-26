@@ -353,8 +353,18 @@ class TerminalRenderer:
 # ── chrome frame ─────────────────────────────────────────────────────────────
 
 
+BG_W = 52  # "BG" (background/detach) button, right of Back
+BG_X = layout.BACK_X + layout.BACK_W + 6
+HINT_X = BG_X + BG_W + 6
+
+
 def terminal_frame(title: str) -> ScreenDef:
-    """The terminal chrome: command band on top, cell area, Back bar below."""
+    """The terminal chrome: command band on top, cell area, Back/BG bar below.
+
+    **Back** kills the child and returns; **BG** leaves it running and returns to
+    the menu — the runtime keeps pumping it and lists it on the Jobs page, so a
+    long scan doesn't pin the panel.
+    """
     ttl = title if len(title) <= 50 else title[:47] + "..."
     data = {
         "id": "terminal",
@@ -391,11 +401,19 @@ def terminal_frame(title: str) -> ScreenDef:
                 "touch": {"action": "back"},
             },
             {
+                "id": "btn-bg",
+                "rect": [BG_X, layout.BTN_Y, BG_W, layout.BTN_H],
+                "z": 11,
+                "fill": "surface",
+                "text": {"value": "BG", "color": "accent", "size": 12, "align": "center"},
+                "touch": {"action": "term:bg"},
+            },
+            {
                 "id": "thint",
                 "rect": [
-                    layout.BACK_X + layout.BACK_W + 6,
+                    HINT_X,
                     layout.BTN_Y,
-                    layout.PANEL_W - layout.BACK_X - layout.BACK_W - 10,
+                    layout.PANEL_W - HINT_X - layout.MARGIN,
                     layout.BTN_H,
                 ],
                 "z": 11,
@@ -432,13 +450,25 @@ class TerminalController:
         self.renderer: TerminalRenderer | None = None
         self.frame: ScreenDef | None = None
         self.exited = False
+        self.title = ""
+        # False while backgrounded: the PTY is still read and the emulator still
+        # advances (so reattaching shows the real current screen), but nothing is
+        # painted — the panel belongs to whatever the user navigated to.
+        self.visible = True
         self._last_cursor_row = 0
+
+    @property
+    def pid(self) -> int:
+        """The child's pid, or -1 when nothing is running."""
+        return self.session.pid if self.session is not None else -1
 
     def open(self, command: str, *, title: str | None = None) -> None:
         """Paint the frame, spawn *command* in a PTY, and show the first frame."""
         self.screen = pyte.Screen(self.cols, self.rows)
         self.stream = pyte.ByteStream(self.screen)
-        self.frame = terminal_frame(title or command)
+        self.title = title or command
+        self.visible = True
+        self.frame = terminal_frame(self.title)
         self.comp.render(self.frame)
         self.renderer = TerminalRenderer(
             self.comp.canvas,
@@ -476,8 +506,18 @@ class TerminalController:
             dirty.add(cursor_row)
             dirty.add(self._last_cursor_row)
             self._last_cursor_row = cursor_row
-        if dirty:
+        if dirty and self.visible:
             self._render_rows(sorted(dirty))
+
+    def redraw(self) -> None:
+        """Repaint the whole terminal — after a reattach or a screensaver wake."""
+        if self.frame is None or self.screen is None:
+            return
+        self.visible = True
+        if self.exited:
+            self._set_hint(self._exit_hint())  # the frame is about to be painted
+        self.comp.render(self.frame)
+        self._render_rows(range(self.rows))
 
     def send(self, data: bytes) -> None:
         """Forward keystrokes to the child (used once a keyboard is wired)."""
@@ -521,10 +561,19 @@ class TerminalController:
         self.exited = True
         if self.frame is None:
             return
+        if self._set_hint(self._exit_hint()) and self.visible:
+            self.comp.render_region(self.frame, "thint")
+
+    def _exit_hint(self) -> str:
         code = self.session.status if self.session is not None else None
-        done = "done - Back" if not code else f"exit {os.waitstatus_to_exitcode(code)} - Back"
+        return "done - Back" if not code else f"exit {os.waitstatus_to_exitcode(code)} - Back"
+
+    def _set_hint(self, text: str) -> bool:
+        """Update the bottom-bar hint text in the frame; True if it was found."""
+        if self.frame is None:
+            return False
         for region in self.frame.regions:
             if region.id == "thint" and region.text is not None:
-                region.text["value"] = done
-                self.comp.render_region(self.frame, "thint")
-                break
+                region.text["value"] = text
+                return True
+        return False

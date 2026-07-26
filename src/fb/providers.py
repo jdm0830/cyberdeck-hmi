@@ -81,8 +81,18 @@ def _clipcount() -> str:
 
 
 def _jobs() -> str:
-    """Running background jobs; blank when none (no job manager on the fb loop yet)."""
-    return ""
+    """Count of detached background jobs; blank when none.
+
+    Reads the same process-wide registry the Jobs settings page lists, so the
+    status-bar segment appears exactly when that page has something in it.
+    """
+    try:
+        from src.services.jobs import registry
+
+        n = len(registry.list())
+        return str(n) if n else ""
+    except Exception:  # noqa: BLE001
+        return ""
 
 
 def _bt() -> str:

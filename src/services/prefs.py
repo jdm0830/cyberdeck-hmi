@@ -1,10 +1,14 @@
 # CyberDeckOS — User Preferences
 
-"""Deck UI preferences (currently the clock) + atomic persistence.
+"""Deck UI preferences (clock, screensaver) + atomic persistence.
 
 Separate from ``input-map.json`` (controller remap) — this is display/UX state
 the user sets from Settings. Loaded once into ``app.prefs`` at boot; the status
 bar and Clock settings screen both format time through :func:`format_clock`.
+
+Both UIs read this file: the Textual app wires :class:`ScreensaverConfig` into
+its :class:`~src.services.idle_watcher.IdleWatcher`, and the fb HMI's Settings
+pages (:mod:`src.fb.settings_panels`) edit it.
 """
 
 from __future__ import annotations
@@ -73,8 +77,43 @@ class ClockConfig(BaseModel):
         return v
 
 
+# Screensaver modes match the Textual ``ScreenSaverScreen`` names so one pref
+# drives both UIs; "off" disables the idle trip entirely.
+SCREENSAVER_MODES = ["matrix", "skull", "off"]
+IDLE_CHOICES = [30, 60, 120, 300, 600, 900]
+DIM_CHOICES = [0, 5, 10, 20, 40]
+
+
+class ScreensaverConfig(BaseModel):
+    """When to blank/dim the panel and what to show while idle."""
+
+    mode: str = "matrix"  # matrix | skull | off
+    idle_seconds: int = 120
+    dim_percent: int = 10
+
+    @property
+    def enabled(self) -> bool:
+        return self.mode != "off"
+
+    @field_validator("mode")
+    @classmethod
+    def _check_mode(cls, v: str) -> str:
+        return v if v in SCREENSAVER_MODES else "matrix"
+
+    @field_validator("idle_seconds")
+    @classmethod
+    def _clamp_idle(cls, v: int) -> int:
+        return max(5, min(3600, v))
+
+    @field_validator("dim_percent")
+    @classmethod
+    def _clamp_dim(cls, v: int) -> int:
+        return max(0, min(100, v))
+
+
 class Preferences(BaseModel):
     clock: ClockConfig = Field(default_factory=ClockConfig)
+    screensaver: ScreensaverConfig = Field(default_factory=ScreensaverConfig)
 
 
 def _zone(timezone: str) -> ZoneInfo | None:
