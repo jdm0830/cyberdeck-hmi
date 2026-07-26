@@ -1,6 +1,6 @@
 # CyberDeckOS — User Preferences
 
-"""Deck UI preferences (clock, screensaver) + atomic persistence.
+"""Deck UI preferences (clock, screensaver, boot splash) + atomic persistence.
 
 Separate from ``input-map.json`` (controller remap) — this is display/UX state
 the user sets from Settings. Loaded once into ``app.prefs`` at boot; the status
@@ -111,9 +111,50 @@ class ScreensaverConfig(BaseModel):
         return max(0, min(100, v))
 
 
+SPLASH_SECONDS = [1.0, 1.5, 2.0, 3.0, 5.0]
+
+
+class BootSplashConfig(BaseModel):
+    """The animation played over the panel once, while the fb HMI comes up.
+
+    Three different things are called a splash in this repo; this is the fb one:
+
+    - **this** — the rain the fb HMI paints itself, straight to ``/dev/fb0``,
+      before its first screen (:func:`src.fb.screensaver.play_boot_splash`).
+    - :class:`src.services.prefs.ScreensaverConfig` — the *same* renderer, but
+      tripped by idleness rather than by startup.
+    - ``src.models.BootConfig`` / ``SplashConfig`` — the Textual app's boot
+      sequence. Unrelated, and not read here.
+
+    ``mode`` shares :data:`SCREENSAVER_MODES` because it drives the same
+    :class:`~src.fb.screensaver.RainField`: ``skull`` sees the rain through the
+    Jack silhouette, ``matrix`` is the bare field, ``off`` skips it.
+    """
+
+    mode: str = "skull"  # skull | matrix | off
+    seconds: float = 2.0
+
+    @property
+    def enabled(self) -> bool:
+        return self.mode != "off" and self.seconds > 0
+
+    @field_validator("mode")
+    @classmethod
+    def _check_mode(cls, v: str) -> str:
+        return v if v in SCREENSAVER_MODES else "skull"
+
+    @field_validator("seconds")
+    @classmethod
+    def _clamp_seconds(cls, v: float) -> float:
+        # Capped low on purpose: this animation sits between power-on and a
+        # usable deck, so it can annoy in a way the idle screensaver never does.
+        return max(0.0, min(10.0, float(v)))
+
+
 class Preferences(BaseModel):
     clock: ClockConfig = Field(default_factory=ClockConfig)
     screensaver: ScreensaverConfig = Field(default_factory=ScreensaverConfig)
+    boot_splash: BootSplashConfig = Field(default_factory=BootSplashConfig)
 
 
 def _zone(timezone: str) -> ZoneInfo | None:

@@ -224,6 +224,178 @@ def test_idle_seconds_comes_from_the_config() -> None:
     assert saver.idle_seconds == 45.0
 
 
+# ── boot splash ──────────────────────────────────────────────────────────────
+
+
+class Clock:
+    """Monotonic time that only moves when the splash waits out a frame.
+
+    Kept in whole microseconds so that waiting ten 0.1s frames lands on exactly
+    1.0s. A plain float sum gives 0.9999999999999999 and buys the splash a
+    phantom eleventh frame — drift belonging to the fake, not to the real
+    ``time.monotonic()``, which never accumulates a period at all.
+    """
+
+    def __init__(self) -> None:
+        self.us = 0
+
+    def __call__(self) -> float:
+        return self.us / 1e6
+
+    def wait(self, seconds: float) -> None:
+        self.us += round(seconds * 1e6)
+
+
+class FakeSplashReader:
+    """Stays quiet for *quiet_polls* polls, then reports an event.
+
+    ``blocking`` is the interesting knob. A real
+    :meth:`~src.fb.input.InputReader.poll` waits out its timeout — modelled by
+    advancing the clock — but only while it has a device registered; with none it
+    returns instantly, and then nothing but the splash's own sleep is pacing a
+    full-frame blit loop.
+    """
+
+    def __init__(
+        self, clock: Clock, quiet_polls: int | None = None, *, blocking: bool = True
+    ) -> None:
+        self.clock = clock
+        self.quiet_polls = quiet_polls
+        self.blocking = blocking
+        self.polls = 0
+        self.timeouts: list[float | None] = []
+
+    def poll(self, timeout: float | None = None) -> list:
+        self.polls += 1
+        self.timeouts.append(timeout)
+        if self.blocking:
+            self.clock.wait(timeout or 0.0)
+        if self.quiet_polls is not None and self.polls > self.quiet_polls:
+            return ["a key the user pressed"]
+        return []
+
+
+def _splash(
+    cfg,
+    *,
+    quiet_polls: int | None = None,
+    reader: bool = False,
+    blocking: bool = True,
+    **kwargs,
+) -> tuple[bool, FakeFB, FakeSplashReader | None]:
+    """Run the splash against a fake panel and a virtual clock."""
+    fb = FakeFB()
+    clock = Clock()
+    want_reader = reader or quiet_polls is not None or not blocking
+    rdr = FakeSplashReader(clock, quiet_polls, blocking=blocking) if want_reader else None
+    done = ss.play_boot_splash(
+        fb,
+        cfg,
+        reader=rdr,
+        time_fn=clock,
+        sleep_fn=clock.wait,
+        rng=random.Random(4),
+        **kwargs,
+    )
+    return done, fb, rdr
+
+
+def test_splash_paints_for_its_configured_duration() -> None:
+    from src.services.prefs import BootSplashConfig
+
+    done, fb, _ = _splash(BootSplashConfig(mode="matrix", seconds=1.0))
+    assert done
+    assert fb.frames == int(ss.FPS)  # duration × frame rate, not a frame count
+    assert fb.unblanks == fb.frames  # the panel must not blank mid-splash
+
+
+def test_any_input_skips_the_splash() -> None:
+    """Nobody wants to sit through an animation twice."""
+    from src.services.prefs import BootSplashConfig
+
+    done, fb, reader = _splash(BootSplashConfig(mode="matrix", seconds=5.0), quiet_polls=2)
+    assert not done
+    assert fb.frames == 3  # two quiet frames, then the one that saw the press
+    assert reader is not None
+    assert reader.timeouts == [1.0 / ss.FPS] * 3  # the poll timeout paces the frames
+
+
+def test_a_quiet_reader_does_not_cut_the_splash_short() -> None:
+    from src.services.prefs import BootSplashConfig
+
+    done, fb, _ = _splash(BootSplashConfig(mode="matrix", seconds=1.0), reader=True)
+    assert done and fb.frames == int(ss.FPS)
+
+
+def test_a_reader_that_never_blocks_still_gets_paced() -> None:
+    """`poll` returns instantly with no device registered — plausible at boot,
+    since deck-input.service starts late. An unpaced full-frame loop is the fbtft
+    SPI flood that hard-hangs this kernel, so the splash must do its own waiting.
+    """
+    from src.services.prefs import BootSplashConfig
+
+    done, fb, reader = _splash(BootSplashConfig(mode="matrix", seconds=1.0), blocking=False)
+    assert done
+    assert fb.frames == int(ss.FPS)  # ten frames in a second, not ten thousand
+    assert reader is not None and reader.polls == fb.frames
+
+
+def test_splash_off_paints_nothing() -> None:
+    from src.services.prefs import BootSplashConfig
+
+    done, fb, _ = _splash(BootSplashConfig(mode="off"))
+    assert not done and fb.frames == 0
+
+
+def test_zero_seconds_paints_nothing() -> None:
+    """`seconds` reaching 0 must disable it, not paint one stray frame."""
+    from src.services.prefs import BootSplashConfig
+
+    done, fb, _ = _splash(BootSplashConfig(mode="skull", seconds=0.0))
+    assert not done and fb.frames == 0
+
+
+def test_skull_splash_masks_the_rain(tmp_path: Path) -> None:
+    from src.services.prefs import BootSplashConfig
+
+    done, fb, _ = _splash(BootSplashConfig(mode="skull", seconds=0.5), assets_dir=tmp_path)
+    assert done and fb.frames == int(ss.FPS * 0.5)
+
+
+def test_splash_opens_mid_storm() -> None:
+    """A cold field is empty for longer than a 2s splash lasts."""
+    cold = ss.RainField(*SIZE, rng=random.Random(4))
+    assert all(h <= 0 for h in cold.heads)  # every column still above the panel
+
+    warm = ss.RainField(*SIZE, rng=random.Random(4), warm=True)
+    assert any(h > 0 for h in warm.heads)  # rain already on the panel
+    assert warm.step().getcolors() != cold.step().getcolors()
+
+
+def test_the_splash_field_is_the_warm_one() -> None:
+    """Wired end to end — the flag is useless if the splash doesn't pass it."""
+    from src.services.prefs import BootSplashConfig
+
+    seen: list[bool] = []
+    real = ss._rain_for
+
+    def spy(*args, **kwargs):
+        seen.append(kwargs.get("warm", False))
+        return real(*args, **kwargs)
+
+    ss._rain_for = spy
+    try:
+        _splash(BootSplashConfig(mode="matrix", seconds=0.2))
+    finally:
+        ss._rain_for = real
+    assert seen == [True]
+
+
+def test_assets_default_to_the_repo_not_the_cwd() -> None:
+    """A service's WorkingDirectory must not decide whether Jack renders."""
+    assert (ss.ASSETS_DIR / "jack.png").exists()
+
+
 def test_to_rgb565_is_two_bytes_per_pixel() -> None:
     data = ss.to_rgb565(Image.new("RGB", (4, 2), (255, 0, 0)))
     assert len(data) == 4 * 2 * 2

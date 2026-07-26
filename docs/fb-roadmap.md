@@ -5,8 +5,7 @@ Single source of truth for what's left. Supersedes the scattered plans
 `fb-input.md` = input architecture). Update this as tracks close.
 
 **Picking the work back up? Read `docs/fb-next-session.md` first** — it carries
-the live queue (the terminal-Esc bug, command editing, the boot animation) plus
-the gotchas that cost time.
+the live queue plus the gotchas that cost time.
 
 ## Finish line (definition of done)
 
@@ -15,13 +14,15 @@ run in the fb terminal with real keyboard/joystick/button input; all actions
 (power, controls, settings) actually execute; **fbterm + Textual are retired**
 from the boot path (Textual kept present-but-disabled as documented fallback).
 
-## Status snapshot (2026-07-25)
+## Status snapshot (2026-07-26)
 
 | Area | State |
 |---|---|
 | Engine / config / compositor / input(v1) / runtime (M1, P1–3) | ✅ done |
 | Screens + pagination + icons + live status bar (Phase 4a–4d) | ✅ done, on glass |
-| **Terminal** (PTY + pyte VT, framed by Back) | ✅ renders, full ANSI colour, 45×12, **crash fixed**, touch works |
+| **Terminal** (PTY + pyte VT, framed by Back) | ✅ renders, full ANSI colour, 45×12, **crash fixed**, touch works; bare Esc backs out, `Ctrl+[` sends a literal ESC |
+| **Command editor + on-screen keyboard** (B3) | ✅ built (`src/fb/editline.py`); `run:` edits before it spawns, line remembered per tool |
+| **Boot splash** (rain over startup) | ✅ built (`screensaver.play_boot_splash`), skippable, `prefs.boot_splash` |
 | **Touch calibration** (`fb_touch_calibrate.py`) | ✅ built + calibrated on glass |
 | **Input — host intent library** (A1: touch/controller/keyboard/pointer → intents) | ✅ built + tested (`src/fb/input.py`); keyboard→PTY (B1) wired |
 | **Input — daemon + firmware** (A2/A3: serial protocol v2, uinput kbd+mouse) | ✅ code done in `a7s-cyberdeck/input/` (uncommitted); **deploy pending** (laptop flash + daemon swap, jointly) |
@@ -73,10 +74,27 @@ so the two UIs can't disagree.
   a keyboard types into the terminal.
 
 ### Track B — Terminal completion — see `fb-hmi-terminal.md`
-- **B1. Keyboard → PTY** (needs A1): forward `Key` intents to `TerminalController.send()`.
-- **B2. Scrollback**: `pyte.HistoryScreen` + `Nav`/`Scroll` to move through it.
-- **B3. On-screen keyboard** (fallback when no keyboard): line-entry overlay
-  (input field + compact QWERTY → sends line+CR). Covers command/host/password entry.
+- **B1. Keyboard → PTY**: ✅ `Key` intents reach `TerminalController.send()`. The
+  one key the HMI keeps is a **bare Esc**, which backs out of the terminal — with
+  a keyboard attached there was otherwise no way out at all (Back is touch, the
+  controller's B, or soft-key 0). A literal ESC for vim/less/htop is `Ctrl+[`,
+  which the existing control-combo path already renders as `0x1b`; the bottom bar
+  advertises both (`terminal.KEY_HINT`). Modified Esc still passes through.
+- **B2. Scrollback**: `pyte.HistoryScreen` + `Nav`/`Scroll` to move through it. ⛔
+- **B3. On-screen keyboard**: ✅ `src/fb/editline.py` — a full line editor with a
+  three-layer keyboard (all of printable ASCII, enforced by a test). It is built
+  as an ordinary *screen*, not a special input mode: keys are regions carrying
+  `ed:` touch actions, so hit-testing, the focus ring and D-pad navigation all
+  come from machinery that already existed. A real keyboard types into the same
+  buffer, with left/right moving the caret rather than the focus ring.
+  - `run:<cat>:<tool>` now opens it prefilled instead of spawning straight away —
+    a catalogue command is a starting point, and `nmap` with no target is useless
+    on a deck. RUN starts focused, so an argument-free tool is still one press.
+  - The edited line is remembered per tool in
+    `src/services/command_history.py` (separate from `prefs.json`: it's a usage
+    trail naming hosts, not a setting) and prefills the field next time.
+  - `EditSession.on_submit` is a plain callback, so the same editor is what a
+    host prompt or a passphrase entry will use.
 - Done-criteria: an interactive tool (htop) is usable; a capture tool scrolls.
 
 ### Track C — Wire the stubbed actions
@@ -103,6 +121,15 @@ so the two UIs can't disagree.
   **that event is swallowed**, so the tap that wakes the deck can't also fire a
   tile. Frames are capped at `screensaver.FPS` (10) and pushed as full-frame
   blits — the safe write shape for fbtft.
+- **D3. Boot splash**: ✅ `screensaver.play_boot_splash` runs the same rain once,
+  at full brightness, over the gap between the HMI starting and its first screen.
+  `prefs.boot_splash` (mode + seconds, edited on the Screensaver settings page)
+  gates it; **any input skips it** on the next frame. Two things it must keep
+  doing: the field is seeded `warm` (a cold grid never fills inside two seconds,
+  and pre-*stepping* it would just move the black panel time around), and it
+  paces itself with its own sleep rather than trusting `InputReader.poll` to
+  block — `poll` returns instantly when no device is registered, which at boot is
+  likely, and an unpaced full-frame loop is the fbtft flood that hangs the kernel.
 - **D2. Sweep** for any screen action / value still pointing at Textual-era code.
 
 ### Track F — Background jobs (new, done)
@@ -152,19 +179,19 @@ blank flag.
 ## Dependency order
 
 ```
-A1 ─┬─► B1 ─► B2 ─► B3
+A1 ─┬─► B1 ─► B3 (done) ─► B2 (scrollback, open)
     └─► (A2 ─► A3 in a7s-cyberdeck, parallel)
 C2        ── independent, can land anytime (C1/C3 done)
-D2        ── independent (D1, F done)
+D2        ── independent (D1, D3, F done)
 E (cutover) ── LAST; needs A1+B1, C*, and a green on-glass pass
 ```
 
 ## Immediate next actions (this repo, deck-independent)
 1. **C2 controls toggles** — the last surface that only logs; small, and it
    closes Track C.
-2. **B2 scrollback / B3 on-screen keyboard** — makes the terminal usable without
-   a paired keyboard.
-3. **On-glass pass** for settings + screensaver + BG jobs, then **E**.
+2. **B2 scrollback** — the last piece of Track B.
+3. **On-glass pass** for settings + screensaver + BG jobs + the new editor and
+   boot splash, then **E**.
 
 Cadence (unchanged): tests + ruff + preview per step; batch ONE on-glass confirm
 per chunk; keep Textual bootable until E signs off. **On-glass gotchas:** fb0

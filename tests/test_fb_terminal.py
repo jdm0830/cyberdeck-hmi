@@ -219,6 +219,13 @@ def test_controller_runs_command_to_completion() -> None:
 # ── runtime wiring ───────────────────────────────────────────────────────────
 
 
+def _run_tool(rt: Runtime, action: str) -> None:
+    """Launch a tool the way the panel does: ``run:`` opens the line editor
+    prefilled with the catalogue command, and its RUN button spawns the PTY."""
+    rt.dispatch(action)
+    rt.dispatch("ed:run")
+
+
 @pytest.fixture
 def runtime() -> Runtime:
     def command_source(cat_id: str, tool_id: str) -> tuple[str, str] | None:
@@ -246,7 +253,7 @@ def runtime() -> Runtime:
 
 
 def test_run_action_opens_terminal(runtime: Runtime) -> None:
-    runtime.dispatch("run:net:sleeper")
+    _run_tool(runtime, "run:net:sleeper")
     try:
         assert runtime.terminal is not None
         assert runtime.terminal.frame is not None and runtime.terminal.frame.id == "terminal"
@@ -256,12 +263,12 @@ def test_run_action_opens_terminal(runtime: Runtime) -> None:
 
 
 def test_unknown_run_action_is_ignored(runtime: Runtime) -> None:
-    runtime.dispatch("run:net:nope")
+    _run_tool(runtime, "run:net:nope")
     assert runtime.terminal is None
 
 
 def test_back_tap_closes_terminal_and_restores_screen(runtime: Runtime) -> None:
-    runtime.dispatch("run:net:sleeper")
+    _run_tool(runtime, "run:net:sleeper")
     assert runtime.terminal is not None
     blits_before = runtime.fb.full_blits
     # tap the Back button in the bottom bar
@@ -272,7 +279,7 @@ def test_back_tap_closes_terminal_and_restores_screen(runtime: Runtime) -> None:
 
 
 def test_esc_closes_terminal(runtime: Runtime) -> None:
-    runtime.dispatch("run:net:sleeper")
+    _run_tool(runtime, "run:net:sleeper")
     assert runtime.terminal is not None
     runtime.handle(Back())
     assert runtime.terminal is None

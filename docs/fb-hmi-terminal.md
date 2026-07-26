@@ -99,6 +99,10 @@ a single tool.
 
 ## The hard open questions (decide with the user)
 
+> **Resolved since this was written** (see `docs/fb-roadmap.md` for the current
+> state): Q1 both ways — evdev keyboards reach the PTY via `src/fb/input.py`, and
+> `src/fb/editline.py` is the on-screen keyboard. Q3 (scrollback) is still open.
+
 1. **Keyboard input — the biggest one.** The fb input layer
    (`src/fb/input.py`) currently emits **only** `TouchTap` + `ButtonPress`
    (up/down/enter/esc) from the 4-key `a7s-deck-buttons` device. **There is no

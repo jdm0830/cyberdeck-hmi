@@ -357,13 +357,20 @@ BG_W = 52  # "BG" (background/detach) button, right of Back
 BG_X = layout.BACK_X + layout.BACK_W + 6
 HINT_X = BG_X + BG_W + 6
 
+# The keyboard rule, on the panel where it can be found: the HMI claims a bare
+# Esc as Back (``Runtime._handle_terminal``), so the literal ESC a full-screen
+# tool wants is Ctrl+[ — which the existing control-combo path already renders as
+# 0x1b. Replaced by the exit status once the child finishes.
+KEY_HINT = "esc=back  ^[=ESC"
+
 
 def terminal_frame(title: str) -> ScreenDef:
     """The terminal chrome: command band on top, cell area, Back/BG bar below.
 
     **Back** kills the child and returns; **BG** leaves it running and returns to
     the menu — the runtime keeps pumping it and lists it on the Jobs page, so a
-    long scan doesn't pin the panel.
+    long scan doesn't pin the panel. The right of the bar carries
+    :data:`KEY_HINT` until the child exits, then its exit status.
     """
     ttl = title if len(title) <= 50 else title[:47] + "..."
     data = {
@@ -417,7 +424,7 @@ def terminal_frame(title: str) -> ScreenDef:
                     layout.BTN_H,
                 ],
                 "z": 11,
-                "text": {"value": "running...", "color": "muted", "size": 11, "align": "right"},
+                "text": {"value": KEY_HINT, "color": "muted", "size": 11, "align": "right"},
             },
         ],
     }

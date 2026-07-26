@@ -10,10 +10,10 @@ expects (``chrome`` + a paginated ``grid`` + ``items``), so the runtime can show
 it through the normal expand/render path with zero special cases.
 
 Tapping a tool tile fires ``tool:<cat>:<id>``, which :func:`tool_screen` turns
-into a detail screen (command + install status + RUN). Actually *launching* a
-tool needs the interactive-tty handoff the Textual side has (RUN emits
-``run:<cat>:<tool>`` for the host to wire later) — this gives the real tool
-inventory, browsable and drillable, on glass.
+into a detail screen (command + install status + EDIT & RUN). That button emits
+``run:<cat>:<tool>``; the runtime opens :mod:`src.fb.editline` on the command
+from :func:`tool_command` and spawns whatever the user leaves in the field, so
+the entry here is a starting point rather than the final word.
 """
 
 from __future__ import annotations
@@ -113,10 +113,10 @@ def tool_command(cat_id: str, tool_id: str) -> tuple[str, str] | None:
 def tool_screen(cat_id: str, tool_id: str) -> dict[str, Any]:
     """A tool-detail screen: the command it runs, whether it's installed, RUN.
 
-    The deepest drill level (menu → explore → category → tool). RUN fires
-    ``run:<cat>:<tool>`` for the host to handle (interactive-tty launch is a
-    later piece); the screen itself is real — command text and live install
-    status straight from the toolkit + PATH.
+    The deepest drill level (menu → explore → category → tool). The button fires
+    ``run:<cat>:<tool>``, which the runtime turns into an editable command line
+    and then a PTY. Command text and install status come live from the toolkit
+    and PATH.
     """
     from src.fb import layout
     from src.utils.paths import is_command_available
@@ -180,7 +180,9 @@ def tool_screen(cat_id: str, tool_id: str) -> dict[str, Any]:
                 "rect": [x, layout.BOTTOMBAR_Y - run_h - 6, w, run_h],
                 "z": 2,
                 "fill": "accent",
-                "text": {"value": "RUN", "color": "bg", "size": 18, "align": "center"},
+                # Not plain "RUN": the button opens the line editor on this
+                # command first, and the label should say so before the tap.
+                "text": {"value": "EDIT & RUN", "color": "bg", "size": 18, "align": "center"},
                 "touch": {"action": f"run:{cat_id}:{tool_id}"},
             },
         ],

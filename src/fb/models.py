@@ -33,7 +33,7 @@ from pydantic import BaseModel, model_validator
 _H_KEYS = ("left", "right")
 _V_KEYS = ("above", "below")
 _ANCHOR_KEYS = {*_H_KEYS, *_V_KEYS, "w", "h"}
-_TEXT_KEYS = {"value", "color", "size", "align", "valign"}
+_TEXT_KEYS = {"value", "color", "size", "align", "valign", "mono"}
 _GRID_KEYS = {"columns", "rows", "gap", "tile_fill", "tile_color", "text_size"}
 _ALIGNS = ("left", "center", "right")
 _VALIGNS = ("top", "middle", "bottom")
@@ -147,6 +147,8 @@ class RegionDef(BaseModel):
             raise ValueError(f"region '{self.id}': text align must be one of {_ALIGNS}")
         if text.get("valign", "middle") not in _VALIGNS:
             raise ValueError(f"region '{self.id}': text valign must be one of {_VALIGNS}")
+        if "mono" in text and not isinstance(text["mono"], bool):
+            raise ValueError(f"region '{self.id}': text mono must be a bool")
 
 
 class ItemDef(BaseModel):

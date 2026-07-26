@@ -17,8 +17,14 @@ blank timer powers the fbtft panel down otherwise), then dispatch:
 Actions: ``screen:<name>`` shows a built screen (``screen_source``) or loads
 ``<screens_dir>/<name>.yaml``, with the previous screen on a history stack for
 ``esc``; ``set:<page>:<op>`` applies a settings edit and repaints the page in
-place; anything else is handed to the ``on_action`` callback so the service
-layer stays pluggable.
+place; ``ed:<op>`` edits the open command line (:mod:`src.fb.editline`);
+anything else is handed to the ``on_action`` callback so the service layer stays
+pluggable.
+
+``run:<cat>:<tool>`` goes through the line editor rather than straight to a PTY:
+the catalogue command is a starting point, and the deck is useless without a way
+to give ``nmap`` a target. The edited line is remembered per tool
+(:mod:`src.services.command_history`) and offered again next time.
 
 Entrypoint (deck)::
 
@@ -77,6 +83,10 @@ ANIM_FPS = 1.5  # icon animation frame rate (gentle broadcast pulse)
 # Each detached tool holds a PTY fd + emulator; cap it so a stuck "background
 # everything" habit can't exhaust the runtime's descriptors.
 MAX_BACKGROUND = 4
+# Kept as a literal rather than imported: `src.fb.editline` pulls in the terminal
+# (and so pyte) and there is no reason to pay that at import time. A test holds
+# the two in sync.
+EDIT_SCREEN_ID = "editline"
 
 
 def _monotonic() -> float:
@@ -93,6 +103,28 @@ def _safe_provider(fn: Callable[[], str] | None) -> str:
         return fn()
     except Exception:  # noqa: BLE001
         return ""
+
+
+@dataclass
+class EditSession:
+    """An open line edit: the buffer, the keyboard layer, and what to do on RUN.
+
+    Deliberately generic. Today the runtime opens one for ``run:<cat>:<tool>``,
+    but ``on_submit`` is just a callable taking the finished line — the same
+    editor is what a host prompt or a passphrase entry will use.
+
+    ``keys`` is whether the on-screen keyboard is up. It starts *down* whenever a
+    real keyboard is attached: typing on the deck is expected to happen on a
+    paired Bluetooth keyboard, and the keys on glass are the fallback for when
+    there isn't one — so they shouldn't be eating four fifths of a 2.8" panel
+    that the command itself could be using.
+    """
+
+    title: str
+    line: Any  # editline.LineEdit (imported lazily; the module pulls in Pillow)
+    on_submit: Callable[[str], None]
+    layer: str = "abc"
+    keys: bool = True
 
 
 @dataclass
@@ -131,6 +163,7 @@ class Runtime:
         settings_action: Callable[[str], dict | None] | None = None,
         settings_command: Callable[[str], tuple[str, str] | None] | None = None,
         screensaver: Screensaver | None = None,
+        command_store: Any | None = None,
     ) -> None:
         self.fb = fb
         self.reader = reader
@@ -153,7 +186,10 @@ class Runtime:
         self.settings_action = settings_action
         self.settings_command = settings_command
         self.saver = screensaver
+        # CommandHistoryStore; None keeps every run at its catalogue default.
+        self.command_store = command_store
         self.terminal = None  # active TerminalController while a tool is running
+        self.edit: EditSession | None = None  # open line edit (the editor screen)
         # Detached tools, keyed by job id: still pumping, off-panel, listed on Jobs.
         self.background: dict[int, Any] = {}
         self._next_job_id = 0
@@ -219,6 +255,8 @@ class Runtime:
         """
         if push and self._loc is not None:
             self.history.append(self._loc)
+        if self.edit is not None and source.id != EDIT_SCREEN_ID:
+            self.edit = None  # navigated off the editor (Back, or anywhere else)
         self.source = source
         self._loc = loc
         self.screen_path = loc if isinstance(loc, Path) else None
@@ -420,6 +458,8 @@ class Runtime:
             self._handle_bt(action.split(":", 1)[1])
         elif action.startswith("set:"):
             self._handle_set(action.split(":", 1)[1])
+        elif action.startswith("ed:"):
+            self._handle_edit(action.split(":", 1)[1])
         elif action.startswith("clip:"):
             self._show_clip_entry(int(action.split(":", 1)[1]))
         elif self.on_action is not None:
@@ -443,10 +483,168 @@ class Runtime:
             on_result=lambda _ok: None,
         )
 
+    # --- line editor ----------------------------------------------------------
+
+    def open_editor(self, title: str, text: str, on_submit: Callable[[str], None]) -> None:
+        """Edit a prefilled line, then hand it to *on_submit*.
+
+        The editor is an ordinary built screen — its keys are regions with
+        ``ed:`` touch actions — so hit-testing, the focus ring and D-pad
+        navigation all come from the machinery already here. The only state that
+        has to live on the runtime is the buffer itself. Focus starts on RUN, so
+        a command needing no edit is still a single press away.
+
+        The on-screen keyboard comes up only when there is no real one to type
+        on. With a keyboard attached the command gets the whole body instead,
+        wrapped over as many rows as fit; the ⌨ button summons the keys anyway.
+        """
+        from src.fb.editline import RUN_ID, LineEdit
+
+        self.edit = EditSession(
+            title=title,
+            line=LineEdit(text),
+            on_submit=on_submit,
+            keys=not getattr(self.reader, "has_keyboard", False),
+        )
+        self._show_built(self._edit_screen())
+        self._focus_region(RUN_ID)
+
+    def _edit_screen(self) -> dict:
+        """The editor screen for the open session (also the rebuild after a layer flip)."""
+        assert self.edit is not None
+        from src.fb.editline import build_editline
+
+        return build_editline(self.edit.title, self.edit.line, self.edit.layer, keys=self.edit.keys)
+
+    def _handle_edit(self, op: str) -> None:
+        """An ``ed:`` action from a key tap (or the D-pad pressing one)."""
+        session = self.edit
+        if session is None:
+            logger.info("edit op %s ignored — no open editor", op)
+            return
+        kind, _, arg = op.partition(":")
+        line = session.line
+        if kind == "ch":
+            line.insert(arg)
+        elif kind == "sp":
+            line.insert(" ")
+        elif kind == "bs":
+            line.backspace()
+        elif kind == "del":
+            line.delete()
+        elif kind == "left":
+            line.move(-1)
+        elif kind == "right":
+            line.move(1)
+        elif kind == "layer":
+            from src.fb.editline import DEFAULT_LAYER
+
+            # Pressing the live layer's own key returns to letters, so neither
+            # toggle can strand the user on a layer with no way back.
+            session.layer = DEFAULT_LAYER if session.layer == arg else arg
+            self._reshow(self._edit_screen())  # new labels on every key: full repaint
+            return
+        elif kind == "keys":
+            session.keys = not session.keys  # the field resizes: full repaint
+            self._reshow(self._edit_screen())
+            return
+        elif kind == "run":
+            self._submit_edit()
+            return
+        else:
+            logger.info("unhandled edit op: %s", op)
+            return
+        self._refresh_edit_field()
+
+    def _submit_edit(self) -> None:
+        """Close the editor, restore what it opened over, and hand on the line.
+
+        Backing out *first* means the terminal frames over the tool screen, so
+        Back from a finished tool lands where the user started instead of on a
+        dead editor whose session has already been spent.
+        """
+        session = self.edit
+        if session is None:
+            return
+        self.edit = None
+        text = session.line.text.strip()
+        self.back()
+        if text:  # an empty line has nothing to run — RUN just cancels
+            session.on_submit(text)
+
+    def _refresh_edit_field(self) -> None:
+        """Repaint the command field's *changed rows* after a keystroke.
+
+        Row-diffed rather than repainting the whole field: with the on-screen
+        keyboard down the field owns most of the panel, and pushing all of that
+        at a keyboard's autorepeat rate is the fbtft SPI flood that hangs this
+        kernel. Typing at the end of a line touches exactly one 15px row; only a
+        reflow past the caret touches more. Same discipline as the terminal's
+        dirty-row pass, and :meth:`_blit_bands` keeps the writes full-width.
+
+        The new text goes into ``source`` as well as the expanded ``screen``:
+        :func:`expand` deep-copies, so any later full render (a screensaver wake,
+        a theme change) rebuilds from ``source`` and would otherwise resurrect a
+        stale line.
+        """
+        from src.fb import editline
+
+        if self.edit is None or self.screen is None or self.source is None:
+            return
+        field = editline.field_metrics(self.edit.keys)
+        lines, caret_x, caret_y = editline.field_view(self.edit.line, self.edit.keys)
+        # The row the caret leaves needs repainting as much as the one it lands on.
+        dirty = {self._caret_row(field), (caret_y - field.top) // editline.CELL_H}
+        for index in range(field.rows):
+            value = lines[index] if index < len(lines) else ""
+            rid = editline.row_id(index)
+            for screen in (self.source, self.screen):
+                region = next((r for r in screen.regions if r.id == rid), None)
+                if region is None or region.text is None:
+                    continue
+                if screen is self.screen and region.text["value"] != value:
+                    dirty.add(index)
+                region.text["value"] = value
+        for screen in (self.source, self.screen):
+            caret = next((r for r in screen.regions if r.id == editline.CARET_ID), None)
+            if caret is not None and caret.rect is not None:
+                caret.rect[0], caret.rect[1] = caret_x, caret_y
+        boxes = []
+        for index in sorted(dirty):
+            if 0 <= index < field.rows:
+                # Painting a row's box also repaints the caret overlapping it.
+                box = self.comp.paint_region(self.screen, editline.row_id(index))
+                if box is not None:
+                    boxes.append(box)
+        self._blit_bands(boxes)
+
+    def _caret_row(self, field) -> int:  # noqa: ANN001 — editline.Field
+        """Which field row the caret is painted on right now."""
+        from src.fb import editline
+
+        assert self.screen is not None
+        caret = next((r for r in self.screen.regions if r.id == editline.CARET_ID), None)
+        if caret is None or caret.rect is None:
+            return 0
+        return (caret.rect[1] - field.top) // editline.CELL_H
+
+    def _focus_region(self, region_id: str) -> None:
+        """Put the focus ring on *region_id* if it is focusable on this screen."""
+        for index, region in enumerate(self.focusables):
+            if region.id == region_id:
+                self._set_focus(index)
+                return
+
     # --- terminal -------------------------------------------------------------
 
     def _open_terminal(self, cat_id: str, tool_id: str) -> None:
-        """Spawn a tool in the PTY-backed terminal, framed over the current screen."""
+        """Offer the tool's command for editing, then spawn what comes back.
+
+        The catalogue's command is only ever a starting point — ``nmap`` with no
+        target and ``tcpdump`` on the wrong interface are the reason this step
+        exists — so ``run:`` opens the editor rather than a PTY. A line the user
+        has run before is offered again in preference to the catalogue default.
+        """
         if self.command_source is None:
             logger.info("run %s:%s ignored — no command_source wired", cat_id, tool_id)
             return
@@ -455,7 +653,27 @@ class Runtime:
             logger.info("run %s:%s ignored — unknown tool", cat_id, tool_id)
             return
         command, label = info
+        key = f"{cat_id}:{tool_id}"
+        self.open_editor(
+            label,
+            self._recall_command(key) or command,
+            lambda text: self._run_edited(key, text, label),
+        )
+
+    def _run_edited(self, key: str, command: str, label: str) -> None:
+        """Remember the edited line for next time, then run it."""
+        if self.command_store is not None:
+            self.command_store.remember(key, command)
         self._launch_terminal(command, label)
+
+    def _recall_command(self, key: str) -> str | None:
+        if self.command_store is None:
+            return None
+        try:
+            return self.command_store.recall(key)
+        except Exception:  # noqa: BLE001 — a bad history file must not block a run
+            logger.warning("could not read the command history for %s", key, exc_info=True)
+            return None
 
     def _launch_terminal(self, command: str, title: str) -> None:
         """Open the PTY terminal on *command*, framed over the current screen."""
@@ -543,7 +761,15 @@ class Runtime:
                 controller.pump()
 
     def _handle_terminal(self, event: Event) -> None:
-        """While a terminal is up: Back closes it, BG detaches it, keys go to the PTY."""
+        """While a terminal is up: Back closes it, BG detaches it, keys go to the PTY.
+
+        The one key the HMI keeps for itself is a **bare Esc** — with a keyboard
+        attached there was otherwise no way out of the terminal at all (Back is
+        touch, the controller's B button, or soft-key 0). A literal ESC for
+        vim/less/htop is still one keystroke away as ``Ctrl+[``, which
+        :func:`~src.fb.input.key_to_bytes` already renders as ``0x1b``; so does
+        any ``Alt+<key>``, which prefixes ESC. Only the unmodified key is claimed.
+        """
         assert self.terminal is not None
         if isinstance(event, TouchTap):
             if self.terminal.frame is None:
@@ -555,7 +781,7 @@ class Runtime:
             elif action == "term:bg":
                 self._background_terminal()
         elif isinstance(event, Back):
-            self._close_terminal()  # controller B / touch Back bar — NOT keyboard Esc
+            self._close_terminal()  # controller B / touch Back bar
         elif isinstance(event, Soft):
             # Soft 0 is Back everywhere; 1 detaches, matching the on-screen buttons.
             if event.index == 0:
@@ -563,7 +789,10 @@ class Runtime:
             else:
                 self._background_terminal()
         elif isinstance(event, Key):
-            self.terminal.send(key_to_bytes(event))  # everything (incl. Esc) → PTY
+            if event.keysym == "esc" and not (event.ctrl or event.alt):
+                self._close_terminal()  # reserved for the HMI (see the docstring)
+            else:
+                self.terminal.send(key_to_bytes(event))
 
     def _confirm_power(self, what: str) -> None:
         """Confirm a power action, then run it via the injected ``power_exec``."""
@@ -754,12 +983,49 @@ class Runtime:
 
     def _handle_menu_key(self, key: Key) -> None:
         """A typing keyboard driving the menus: arrows move, Enter/Esc act."""
+        if self.edit is not None and self._edit_key(key):
+            return
         if key.keysym in ("up", "down", "left", "right"):
             self._move_focus_dir(key.keysym)
         elif key.keysym == "enter":
             self._activate_focused()
         elif key.keysym == "esc":
             self.back()
+
+    _EDIT_KEYS = {
+        "backspace": lambda line: line.backspace(),
+        "delete": lambda line: line.delete(),
+        "left": lambda line: line.move(-1),
+        "right": lambda line: line.move(1),
+        "home": lambda line: line.home(),
+        "end": lambda line: line.end(),
+    }
+
+    def _edit_key(self, key: Key) -> bool:
+        """Type *key* into the open line edit; False if the editor doesn't want it.
+
+        A real keyboard edits text directly, so **left/right move the caret** here
+        rather than the focus ring — someone typing a command wants the cursor,
+        and the joystick still drives the on-screen keys through :class:`Nav`,
+        which this never sees. Up/down and Esc fall through untouched, so the
+        keyboard can still reach the keys and back out.
+        """
+        assert self.edit is not None
+        if key.ctrl or key.alt:
+            return False
+        line = self.edit.line
+        action = self._EDIT_KEYS.get(key.keysym)
+        if action is not None:
+            action(line)
+        elif key.keysym == "enter":
+            self._submit_edit()
+            return True  # the editor is gone; nothing left to repaint
+        elif key.text and key.text.isprintable():
+            line.insert(key.text)
+        else:
+            return False
+        self._refresh_edit_field()
+        return True
 
     def _activate_focused(self) -> None:
         if self.focus is not None:
@@ -934,12 +1200,14 @@ def main(argv: list[str] | None = None) -> None:
     from src.fb.deck_actions import net_exec, power_exec
     from src.fb.panels import screen_source
     from src.fb.providers import default_providers
-    from src.fb.screensaver import Screensaver
+    from src.fb.screensaver import Screensaver, play_boot_splash
     from src.fb.settings_panels import set_action, set_command
     from src.services.backlight import discover
+    from src.services.command_history import CommandHistoryStore
     from src.services.prefs import PrefsStore
 
-    saver_cfg = PrefsStore().load().screensaver
+    prefs = PrefsStore().load()
+    saver_cfg = prefs.screensaver
     runtime = Runtime(
         fb,
         reader,
@@ -957,12 +1225,20 @@ def main(argv: list[str] | None = None) -> None:
         settings_action=set_action,
         settings_command=set_command,
         screensaver=Screensaver(fb, saver_cfg, backlight=discover()),
+        command_store=CommandHistoryStore(),
     )
     # The status-bar jobs count spans both sources: detached terminals (which
     # only this runtime can see) and the process-wide detached-job registry.
     base_jobs = runtime.providers["jobs"]
     runtime.providers["jobs"] = lambda: _jobs_count(runtime, base_jobs)
     logger.info("screensaver: mode=%s idle=%ss", saver_cfg.mode, saver_cfg.idle_seconds)
+    # The splash goes here rather than earlier so the rain runs out onto the menu
+    # with no black frame between them: everything above is already built, and
+    # `show` is the next thing that paints.
+    boot_cfg = prefs.boot_splash
+    if boot_cfg.enabled:
+        logger.info("boot splash: mode=%s %ss", boot_cfg.mode, boot_cfg.seconds)
+        play_boot_splash(fb, boot_cfg, reader=reader)
     runtime.show(entry, push=False)
     try:
         runtime.run()

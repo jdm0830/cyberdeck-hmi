@@ -12,6 +12,13 @@ from src.fb.runtime import Runtime
 SCREENS = Path(__file__).parent.parent / "screens"
 
 
+def _run_tool(rt: Runtime, action: str = "run:recon:nmap") -> None:
+    """Launch a tool the way the panel does: ``run:`` opens the line editor
+    prefilled with the catalogue command, and its RUN button spawns the PTY."""
+    rt.dispatch(action)
+    rt.dispatch("ed:run")
+
+
 class FakeFB:
     width = 320
     height = 240
@@ -776,6 +783,278 @@ def test_focus_ring_is_not_painted_under_the_rain() -> None:
     assert len(rt.fb.rect_blits) == rect_blits
 
 
+# ── the command editor (run: -> line editor -> PTY) ──────────────────────────
+
+
+@pytest.fixture
+def edit_runtime():
+    """A runtime whose launches are captured instead of forked."""
+    launched: list[tuple[str, str]] = []
+    rt = Runtime(
+        FakeFB(),
+        FakeReader(),
+        screens_dir=SCREENS,
+        command_source=lambda cat, tool: ("nmap -sV", "nmap"),
+    )
+    rt._launch_terminal = lambda command, title: launched.append((command, title))
+    rt.show(SCREENS / "menu.yaml", push=False)
+    rt.launched = launched
+    return rt
+
+
+def _type(rt: Runtime, text: str) -> None:
+    """Type *text* on a real keyboard, one Key event per character."""
+    from src.fb.input import Key
+
+    for ch in text:
+        rt.handle(Key("space" if ch == " " else ch, ch))
+
+
+def test_run_opens_the_editor_prefilled_with_the_command(edit_runtime: Runtime) -> None:
+    """The catalogue command is a starting point — `nmap` with no target is useless."""
+    edit_runtime.dispatch("run:recon:nmap")
+    assert edit_runtime.screen.id == "editline"
+    assert edit_runtime.edit is not None
+    assert edit_runtime.edit.line.text == "nmap -sV"
+    assert edit_runtime.launched == []  # nothing has been spawned yet
+
+
+def test_the_run_button_starts_focused(edit_runtime: Runtime) -> None:
+    """So a tool that needs no arguments is still one press away."""
+    edit_runtime.dispatch("run:recon:nmap")
+    assert edit_runtime.focusables[edit_runtime.focus].id == "btn-run"
+
+
+def test_typing_then_running_launches_the_edited_line(edit_runtime: Runtime) -> None:
+    edit_runtime.dispatch("run:recon:nmap")
+    _type(edit_runtime, " 10.0.0.0/24")
+    edit_runtime.dispatch("ed:run")
+    assert edit_runtime.launched == [("nmap -sV 10.0.0.0/24", "nmap")]
+    assert edit_runtime.edit is None
+
+
+def test_tapping_a_key_types_it(edit_runtime: Runtime) -> None:
+    edit_runtime.dispatch("run:recon:nmap")
+    key = next(r for r in edit_runtime.screen.regions if r.touch and r.touch["action"] == "ed:ch:q")
+    x, y, w, h = key.rect
+    edit_runtime.handle(TouchTap(x + w // 2, y + h // 2))
+    assert edit_runtime.edit.line.text == "nmap -sVq"
+
+
+def test_enter_runs_the_line(edit_runtime: Runtime) -> None:
+    from src.fb.input import Key
+
+    edit_runtime.dispatch("run:recon:nmap")
+    edit_runtime.handle(Key("enter"))
+    assert edit_runtime.launched == [("nmap -sV", "nmap")]
+
+
+def test_back_cancels_without_launching(edit_runtime: Runtime) -> None:
+    edit_runtime.dispatch("run:recon:nmap")
+    edit_runtime.handle(Back())
+    assert edit_runtime.launched == []
+    assert edit_runtime.edit is None  # the session goes with the screen
+    assert edit_runtime.screen.id == "menu"
+
+
+def test_an_emptied_line_cancels_rather_than_running_nothing(edit_runtime: Runtime) -> None:
+    from src.fb.input import Key
+
+    edit_runtime.dispatch("run:recon:nmap")
+    for _ in range(len("nmap -sV")):
+        edit_runtime.handle(Key("backspace"))
+    edit_runtime.dispatch("ed:run")
+    assert edit_runtime.launched == []
+    assert edit_runtime.screen.id == "menu"
+
+
+def test_running_returns_to_the_screen_the_editor_opened_over() -> None:
+    """Otherwise Back from a finished tool lands on a dead editor."""
+    launched: list[str] = []
+    rt = Runtime(
+        FakeFB(),
+        FakeReader(),
+        screens_dir=SCREENS,
+        command_source=lambda cat, tool: ("true", "quick"),
+        tool_source=lambda cat, tool: {
+            "id": "tool-x",
+            "background": "bg",
+            "chrome": {"kind": "standard", "title": "TOOL"},
+            "regions": [
+                {"id": "c", "rect": ["BODY_X", "BODY_Y", "BODY_W", "BODY_H"], "fill": "surface"}
+            ],
+        },
+    )
+    rt._launch_terminal = lambda command, title: launched.append(command)
+    rt.show(SCREENS / "menu.yaml", push=False)
+    rt.dispatch("tool:recon:x")
+    rt.dispatch("run:recon:x")
+    rt.dispatch("ed:run")
+    assert launched == ["true"]
+    assert rt.screen.id == "tool-x"  # not the spent editor
+
+
+def test_arrow_keys_move_the_caret_not_the_focus(edit_runtime: Runtime) -> None:
+    """Someone on a keyboard is typing a command, not driving the on-screen keys."""
+    from src.fb.input import Key
+
+    edit_runtime.dispatch("run:recon:nmap")
+    focused = edit_runtime.focus
+    edit_runtime.handle(Key("left"))
+    edit_runtime.handle(Key("left"))
+    assert edit_runtime.edit.line.cursor == len("nmap -sV") - 2
+    assert edit_runtime.focus == focused  # the ring did not move
+    _type(edit_runtime, "XY")
+    assert edit_runtime.edit.line.text == "nmap -XYsV"
+
+
+def test_the_joystick_still_drives_the_on_screen_keys(edit_runtime: Runtime) -> None:
+    """Nav comes from the controller; only Key events are claimed for the buffer."""
+    edit_runtime.dispatch("run:recon:nmap")
+    before = edit_runtime.focus
+    edit_runtime.handle(Nav("up"))
+    assert edit_runtime.focus != before
+    assert edit_runtime.edit.line.cursor == len("nmap -sV")  # and typed nothing
+
+
+def test_ctrl_and_alt_combos_are_not_typed(edit_runtime: Runtime) -> None:
+    from src.fb.input import Key
+
+    edit_runtime.dispatch("run:recon:nmap")
+    edit_runtime.handle(Key("c", "c", ctrl=True))
+    assert edit_runtime.edit.line.text == "nmap -sV"
+
+
+def test_esc_leaves_the_editor(edit_runtime: Runtime) -> None:
+    from src.fb.input import Key
+
+    edit_runtime.dispatch("run:recon:nmap")
+    edit_runtime.handle(Key("esc"))
+    assert edit_runtime.edit is None and edit_runtime.launched == []
+
+
+def test_a_layer_switch_keeps_the_typed_line(edit_runtime: Runtime) -> None:
+    edit_runtime.dispatch("run:recon:nmap")
+    _type(edit_runtime, " -p-")
+    edit_runtime.dispatch("ed:layer:sym")
+    assert edit_runtime.edit.layer == "sym"
+    assert edit_runtime.edit.line.text == "nmap -sV -p-"
+    edit_runtime.dispatch("ed:layer:sym")  # its own key leads back
+    assert edit_runtime.edit.layer == "abc"
+
+
+def test_a_keystroke_repaints_only_the_field_band(edit_runtime: Runtime) -> None:
+    """A full repaint per keypress would be a full-frame SPI write per keypress."""
+    from src.fb import editline, layout
+
+    edit_runtime.dispatch("run:recon:nmap")
+    full, rects = edit_runtime.fb.full_blits, len(edit_runtime.fb.rect_blits)
+    _type(edit_runtime, "x")
+    assert edit_runtime.fb.full_blits == full
+    assert len(edit_runtime.fb.rect_blits) == rects + 1
+    x, y, w, h = edit_runtime.fb.rect_blits[-1]
+    assert (x, w) == (0, layout.PANEL_W)  # full-width: the only safe fbtft shape
+    # ...and only the caret's *row* band, not the whole field: typing at the end
+    # of a line changes one row, and the field can own most of the panel.
+    field = next(r for r in edit_runtime.screen.regions if r.id == editline.FIELD_ID)
+    assert y >= field.rect[1]
+    assert y + h <= field.rect[1] + field.rect[3]
+    assert h <= editline.CELL_H + 2
+
+
+def test_a_full_repaint_keeps_the_typed_line(edit_runtime: Runtime) -> None:
+    """`expand` deep-copies, so the buffer has to be written back to the source."""
+    from src.fb import editline
+
+    edit_runtime.dispatch("run:recon:nmap")
+    _type(edit_runtime, " -p-")
+    edit_runtime._render_page()  # what a screensaver wake does
+    shown = next(r for r in edit_runtime.screen.regions if r.id == editline.row_id(0))
+    assert shown.text["value"] == "nmap -sV -p-"
+
+
+def test_the_editor_screen_id_matches_the_module() -> None:
+    """The runtime spots its own editor by id without importing the module."""
+    from src.fb import editline
+    from src.fb.runtime import EDIT_SCREEN_ID
+
+    assert EDIT_SCREEN_ID == editline.SCREEN_ID
+
+
+def test_an_edit_op_with_no_open_editor_is_ignored(runtime: Runtime) -> None:
+    runtime.dispatch("ed:ch:q")  # a stale tap after the editor closed
+    assert runtime.screen.id == "menu"
+
+
+# ── remembering what was run ─────────────────────────────────────────────────
+
+
+class FakeStore:
+    """The two calls the runtime makes on a CommandHistoryStore."""
+
+    def __init__(self, known: dict[str, str] | None = None, *, broken: bool = False) -> None:
+        self.known = dict(known or {})
+        self.broken = broken
+
+    def recall(self, key: str) -> str | None:
+        if self.broken:
+            raise OSError("unreadable")
+        return self.known.get(key)
+
+    def remember(self, key: str, command: str) -> None:
+        self.known[key] = command
+
+
+def _remembering_runtime(store: FakeStore) -> Runtime:
+    rt = Runtime(
+        FakeFB(),
+        FakeReader(),
+        screens_dir=SCREENS,
+        command_source=lambda cat, tool: ("nmap -sV", "nmap"),
+        command_store=store,
+    )
+    rt._launch_terminal = lambda command, title: rt.launched.append(command)
+    rt.launched = []
+    rt.show(SCREENS / "menu.yaml", push=False)
+    return rt
+
+
+def test_the_edited_line_is_remembered(edit_runtime: Runtime) -> None:
+    store = FakeStore()
+    rt = _remembering_runtime(store)
+    rt.dispatch("run:recon:nmap")
+    _type(rt, " 10.0.0.1")
+    rt.dispatch("ed:run")
+    assert store.known == {"recon:nmap": "nmap -sV 10.0.0.1"}
+
+
+def test_a_remembered_line_prefills_the_field() -> None:
+    """A repeat scan should be one press, not a retyped target."""
+    rt = _remembering_runtime(FakeStore({"recon:nmap": "nmap -sV 10.0.0.1"}))
+    rt.dispatch("run:recon:nmap")
+    assert rt.edit.line.text == "nmap -sV 10.0.0.1"
+
+
+def test_an_unremembered_tool_falls_back_to_the_catalogue() -> None:
+    rt = _remembering_runtime(FakeStore({"wifi:other": "airodump-ng wlan0"}))
+    rt.dispatch("run:recon:nmap")
+    assert rt.edit.line.text == "nmap -sV"
+
+
+def test_an_unreadable_history_does_not_block_a_run() -> None:
+    rt = _remembering_runtime(FakeStore(broken=True))
+    rt.dispatch("run:recon:nmap")
+    assert rt.edit is not None and rt.edit.line.text == "nmap -sV"
+
+
+def test_without_a_store_every_run_starts_from_the_catalogue(edit_runtime: Runtime) -> None:
+    edit_runtime.dispatch("run:recon:nmap")
+    _type(edit_runtime, " -p-")
+    edit_runtime.dispatch("ed:run")
+    edit_runtime.dispatch("run:recon:nmap")
+    assert edit_runtime.edit.line.text == "nmap -sV"
+
+
 # ── background jobs (BG detach / reattach) ───────────────────────────────────
 
 
@@ -808,7 +1087,7 @@ def bg_runtime():
 
 
 def test_bg_detaches_the_tool_and_frees_the_panel(bg_runtime: Runtime) -> None:
-    bg_runtime.dispatch("run:recon:nmap")
+    _run_tool(bg_runtime, "run:recon:nmap")
     assert bg_runtime.terminal is not None
     bg_runtime._background_terminal()
     assert bg_runtime.terminal is None  # the panel is back
@@ -823,7 +1102,7 @@ def test_bg_button_tap_detaches(bg_runtime: Runtime) -> None:
     from src.fb.input import TouchTap
     from src.fb.terminal import BG_W, BG_X
 
-    bg_runtime.dispatch("run:recon:nmap")
+    _run_tool(bg_runtime, "run:recon:nmap")
     frame = bg_runtime.terminal.frame
     from src.fb import layout
 
@@ -833,7 +1112,7 @@ def test_bg_button_tap_detaches(bg_runtime: Runtime) -> None:
 
 
 def test_a_detached_tool_keeps_running_and_reattaches(bg_runtime: Runtime) -> None:
-    bg_runtime.dispatch("run:recon:nmap")
+    _run_tool(bg_runtime, "run:recon:nmap")
     controller = bg_runtime.terminal
     bg_runtime._background_terminal()
     bg_runtime._pump_terminals()  # the loop keeps advancing it off-panel
@@ -848,7 +1127,7 @@ def test_a_detached_tool_keeps_running_and_reattaches(bg_runtime: Runtime) -> No
 def test_back_on_a_reattached_job_kills_and_forgets_it(bg_runtime: Runtime) -> None:
     from src.fb.input import Back
 
-    bg_runtime.dispatch("run:recon:nmap")
+    _run_tool(bg_runtime, "run:recon:nmap")
     bg_runtime._background_terminal()
     job_id = bg_runtime.background_jobs()[0][0]
     bg_runtime.dispatch(f"set:jobs:open:{job_id}")
@@ -857,7 +1136,7 @@ def test_back_on_a_reattached_job_kills_and_forgets_it(bg_runtime: Runtime) -> N
 
 
 def test_jobs_screen_lists_detached_terminals(bg_runtime: Runtime) -> None:
-    bg_runtime.dispatch("run:recon:nmap")
+    _run_tool(bg_runtime, "run:recon:nmap")
     bg_runtime._background_terminal()
     bg_runtime.dispatch("screen:jobs")
     assert bg_runtime.screen.id == "jobs"
@@ -870,11 +1149,11 @@ def test_backgrounding_is_capped(bg_runtime: Runtime) -> None:
     from src.fb.runtime import MAX_BACKGROUND
 
     for i in range(MAX_BACKGROUND):
-        bg_runtime.dispatch(f"run:recon:tool{i}")
+        _run_tool(bg_runtime, f"run:recon:tool{i}")
         bg_runtime._background_terminal()
     assert len(bg_runtime.background) == MAX_BACKGROUND
 
-    bg_runtime.dispatch("run:recon:onemore")
+    _run_tool(bg_runtime, "run:recon:onemore")
     bg_runtime._background_terminal()
     assert bg_runtime.modal is not None  # refused with an explanation
     assert bg_runtime.terminal is not None  # and the tool is still on the panel
@@ -890,14 +1169,14 @@ def test_backgrounding_a_finished_tool_just_closes_it() -> None:
         command_source=lambda cat, tool: ("true", "done-tool"),
     )
     rt.show(SCREENS / "menu.yaml", push=False)
-    rt.dispatch("run:recon:quick")
+    _run_tool(rt, "run:recon:quick")
     _pump_until_exit(rt.terminal)
     rt._background_terminal()
     assert rt.terminal is None and rt.background == {}
 
 
 def test_a_second_bg_on_a_reattached_job_does_not_duplicate_it(bg_runtime: Runtime) -> None:
-    bg_runtime.dispatch("run:recon:nmap")
+    _run_tool(bg_runtime, "run:recon:nmap")
     bg_runtime._background_terminal()
     job_id = bg_runtime.background_jobs()[0][0]
     bg_runtime.dispatch(f"set:jobs:open:{job_id}")
@@ -909,7 +1188,7 @@ def test_a_second_bg_on_a_reattached_job_does_not_duplicate_it(bg_runtime: Runti
 def test_a_reattached_job_is_pumped_once_per_tick(bg_runtime: Runtime) -> None:
     """It's both `terminal` and a `background` entry — double-pumping it would
     double its blit rate, which is the SPI flood that wedges fbtft."""
-    bg_runtime.dispatch("run:recon:nmap")
+    _run_tool(bg_runtime, "run:recon:nmap")
     bg_runtime._background_terminal()
     job_id = bg_runtime.background_jobs()[0][0]
     bg_runtime.dispatch(f"set:jobs:open:{job_id}")
@@ -924,6 +1203,52 @@ def test_a_reattached_job_is_pumped_once_per_tick(bg_runtime: Runtime) -> None:
     controller.pump = counting_pump
     bg_runtime._pump_terminals()
     assert len(pumps) == 1
+
+
+# ── terminal keyboard (Esc is the HMI's, Ctrl+[ is the child's) ──────────────
+
+
+def test_bare_esc_leaves_the_terminal(bg_runtime: Runtime) -> None:
+    """With a keyboard attached this is the only way out — Back is touch/B/soft-0."""
+    from src.fb.input import Key
+
+    _run_tool(bg_runtime, "run:recon:nmap")
+    assert bg_runtime.terminal is not None
+    bg_runtime.handle(Key("esc"))
+    assert bg_runtime.terminal is None
+    assert bg_runtime.screen.id == "menu"
+
+
+def test_ctrl_bracket_sends_a_literal_esc_to_the_child(bg_runtime: Runtime) -> None:
+    """The escape hatch for vim/less/htop: Ctrl+[ is 0x1b and must pass through."""
+    from src.fb.input import Key
+
+    _run_tool(bg_runtime, "run:recon:nmap")
+    sent: list[bytes] = []
+    bg_runtime.terminal.send = sent.append
+    bg_runtime.handle(Key("[", "[", ctrl=True))
+    assert sent == [b"\x1b"]
+    assert bg_runtime.terminal is not None  # and it did NOT back out
+
+
+def test_modified_esc_still_reaches_the_child(bg_runtime: Runtime) -> None:
+    """Only the *unmodified* key is claimed — a modified Esc passes through."""
+    from src.fb.input import Key
+
+    _run_tool(bg_runtime, "run:recon:nmap")
+    sent: list[bytes] = []
+    bg_runtime.terminal.send = sent.append
+    bg_runtime.handle(Key("esc", alt=True))
+    assert bg_runtime.terminal is not None and sent == [b"\x1b"]
+
+
+def test_the_terminal_bar_advertises_the_esc_rule() -> None:
+    """An undiscoverable key binding is a bug — it has to be on the panel."""
+    from src.fb.terminal import KEY_HINT, terminal_frame
+
+    hint = next(r for r in terminal_frame("nmap").regions if r.id == "thint")
+    assert hint.text["value"] == KEY_HINT
+    assert "esc" in KEY_HINT and "^[" in KEY_HINT
 
 
 def test_screensaver_hides_a_running_terminal_but_keeps_draining_it() -> None:
@@ -945,7 +1270,7 @@ def test_screensaver_hides_a_running_terminal_but_keeps_draining_it() -> None:
     )
     rt.show(SCREENS / "menu.yaml", push=False)
     try:
-        rt.dispatch("run:recon:nmap")
+        _run_tool(rt, "run:recon:nmap")
         clock.t += 30
         rt._idle_check(clock.t)
         assert rt.saver.active

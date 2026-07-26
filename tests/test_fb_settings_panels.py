@@ -238,6 +238,39 @@ def test_screensaver_off_hides_the_timings() -> None:
     assert not PrefsStore().load().screensaver.enabled
 
 
+def test_boot_splash_ops_cycle_and_persist() -> None:
+    from src.services.prefs import SCREENSAVER_MODES, SPLASH_SECONDS, PrefsStore
+
+    sp.set_action("saver:boot")
+    boot = PrefsStore().load().boot_splash
+    assert boot.mode == _next(SCREENSAVER_MODES, "skull")
+    sp.set_action("saver:bootsecs")
+    assert PrefsStore().load().boot_splash.seconds == _next(SPLASH_SECONDS, 2.0)
+
+
+def test_boot_splash_off_hides_its_duration() -> None:
+    from src.services.prefs import PrefsStore
+
+    prefs = PrefsStore().load()
+    prefs.boot_splash.mode = "off"
+    PrefsStore().save(prefs)
+    screen = _resolve(sp.screensaver_screen())
+    values = [r.text["value"] for r in screen.regions if r.text]
+    assert values.count("—") == 1  # the splash duration only
+    assert "set:saver:bootsecs" in _actions(screen)  # still tappable to re-enable
+
+
+def test_the_screensaver_page_carries_both_concerns() -> None:
+    """One renderer, one page — but every knob has to be reachable."""
+    actions = _actions(_resolve(sp.screensaver_screen()))
+    for op in ("mode", "idle", "dim", "boot", "bootsecs"):
+        assert f"set:saver:{op}" in actions
+
+
+def _next(choices: list, current) -> object:
+    return choices[(choices.index(current) + 1) % len(choices)]
+
+
 # ── vpn ──────────────────────────────────────────────────────────────────────
 
 

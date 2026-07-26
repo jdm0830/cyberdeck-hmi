@@ -1,8 +1,8 @@
-# CyberDeck framebuffer HMI — idle screensaver (Matrix rain / Jack)
+# CyberDeck framebuffer HMI — Matrix rain / Jack (idle screensaver + boot splash)
 
 """Take over the panel after a period with no input, and give it back on any.
 
-Two pieces:
+Three pieces:
 
 - :class:`RainField` is the renderer lifted out of ``deploy/fb_matrix.py`` (the
   set piece that was proven on glass): green Matrix rain with a per-glyph
@@ -12,6 +12,9 @@ Two pieces:
   trip from :class:`~src.services.prefs.ScreensaverConfig`, dims the backlight,
   paints frames at a deliberately modest :data:`FPS`, and restores the
   brightness when it stops (the runtime repaints whatever was underneath).
+- :func:`play_boot_splash` runs the same rain *once*, at full brightness, over
+  the gap between the HMI starting and its first screen appearing. It is the
+  only part of this module that blocks; it is skippable for exactly that reason.
 
 Why the frame rate is capped: ``fbtft`` transmits to the SPI panel on a
 workqueue, so pushing frames faster than the panel drains them floods that queue
@@ -27,14 +30,17 @@ import glob
 import logging
 import math
 import random
+import time
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from PIL import Image, ImageDraw, ImageFont
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from src.services.backlight import Backlight
-    from src.services.prefs import ScreensaverConfig
+    from src.services.prefs import BootSplashConfig, ScreensaverConfig
 
 logger = logging.getLogger(__name__)
 
@@ -43,6 +49,11 @@ RGB = tuple[int, int, int]
 FPS = 10.0  # rain frames per second (see the module docstring)
 UNBLANK_INTERVAL = 5.0  # keep the console blank timer from powering the panel off
 RAIN_SIZE = 15  # glyph size; cell geometry derives from it
+
+# The Jack asset, found relative to the repo rather than the cwd (the compositor
+# resolves its assets the same way) — a service's WorkingDirectory shouldn't
+# decide whether the skull renders or silently falls back to the procedural one.
+ASSETS_DIR = Path(__file__).resolve().parents[2] / "assets"
 
 # A faint green field behind the rain so the Jack cutouts (eyes, smile) read as
 # holes rather than blending into a pure-black background.
@@ -182,6 +193,7 @@ class RainField:
         mask: Image.Image | None = None,
         rng: random.Random | None = None,
         font_size: int = RAIN_SIZE,
+        warm: bool = False,
     ) -> None:
         self.width, self.height = width, height
         self.mask = mask
@@ -194,7 +206,12 @@ class RainField:
         self._tiles: dict[tuple[str, int], Image.Image] = {}
         self._rain = Image.new("RGB", (width, height), FIELD)
         self._black = Image.new("RGB", (width, height), BLACK)
-        self.heads = [self.rng.randint(-self.rows, 0) * 1.0 for _ in range(self.cols)]
+        # Columns normally start *above* the panel and rain in, which is right
+        # for the screensaver: nobody is watching its first second. A ``warm``
+        # field starts mid-fall instead, so the boot splash opens in a storm
+        # rather than on an empty grid it is far too short-lived to ever fill.
+        highest = self.rows if warm else 0
+        self.heads = [self.rng.randint(-self.rows, highest) * 1.0 for _ in range(self.cols)]
         self.speeds = [self.rng.uniform(0.25, 0.7) for _ in range(self.cols)]
         self.lengths = [self.rng.randint(6, self.rows) for _ in range(self.cols)]
         self.chars = [
@@ -231,6 +248,22 @@ class RainField:
         if self.mask is None:
             return self._rain
         return Image.composite(self._rain, self._black, self.mask)
+
+
+def _rain_for(
+    fb,  # noqa: ANN001 — anything with .width/.height
+    mode: str,
+    *,
+    assets_dir: Path | str | None = None,
+    rng: random.Random | None = None,
+    warm: bool = False,
+) -> RainField:
+    """A panel-sized :class:`RainField` for *mode* (``skull`` adds the Jack mask)."""
+    mask = None
+    if mode == "skull":
+        assets = ASSETS_DIR if assets_dir is None else Path(assets_dir)
+        mask = load_jack_mask(fb.width, fb.height, assets)
+    return RainField(fb.width, fb.height, mask=mask, rng=rng, warm=warm)
 
 
 class Screensaver:
@@ -275,11 +308,7 @@ class Screensaver:
         self.active = True
         self._dim()
         if self.field is None:
-            mask = None
-            if self.cfg.mode == "skull":
-                assets = self.assets_dir if self.assets_dir is not None else Path("assets")
-                mask = load_jack_mask(self.fb.width, self.fb.height, assets)
-            self.field = RainField(self.fb.width, self.fb.height, mask=mask, rng=self.rng)
+            self.field = _rain_for(self.fb, self.cfg.mode, assets_dir=self.assets_dir, rng=self.rng)
         self._next_frame = now
         self._next_unblank = now
         self.tick(now)
@@ -321,6 +350,80 @@ class Screensaver:
         with contextlib.suppress(OSError):  # read-only backlight: nothing to restore
             self.backlight.set_percent(self._saved_percent)
         self._saved_percent = None
+
+
+# ── boot splash ──────────────────────────────────────────────────────────────
+
+
+def play_boot_splash(
+    fb,  # noqa: ANN001 — FrameBuffer or any .width/.height/.blit_full/.unblank
+    cfg: BootSplashConfig,
+    *,
+    reader: Any | None = None,
+    assets_dir: Path | str | None = None,
+    time_fn: Callable[[], float] | None = None,
+    sleep_fn: Callable[[float], None] | None = None,
+    rng: random.Random | None = None,
+) -> bool:
+    """Rain over the panel while the HMI comes up. True if it ran to its end.
+
+    Called once from :func:`src.fb.runtime.main`, immediately before the first
+    screen is painted, so the panel goes rain → menu instead of black → menu.
+    Two rules it must keep:
+
+    - **Skippable.** Any input at all ends it on the next frame — nobody wants
+      to sit through an animation twice. The event that skips it is consumed
+      rather than acted on, the same bargain as waking the screensaver.
+    - **The screensaver's frame budget** (:data:`FPS`), not the rain's. The
+      field composes an order of magnitude faster than that, but ``fbtft`` hangs
+      the kernel when frames arrive quicker than the SPI panel drains them, and
+      boot is the worst imaginable moment to discover it.
+
+    The field is seeded ``warm`` so the splash opens in a storm: from a bare
+    grid, a two-second splash would be over before the first columns reached the
+    bottom of the panel. Pre-*stepping* it instead would work too, but the frames
+    thrown away would be black panel time — exactly what this is here to remove.
+    """
+    if not cfg.enabled:
+        return False
+    clock = time_fn or time.monotonic
+    nap = sleep_fn or time.sleep
+    field = _rain_for(fb, cfg.mode, assets_dir=assets_dir, rng=rng, warm=True)
+    period = 1.0 / FPS
+    deadline = clock() + cfg.seconds
+    while clock() < deadline:
+        fb.unblank()
+        fb.blit_full(to_rgb565(field.step()))
+        if _splash_wait(reader, period, clock, nap):
+            logger.info("boot splash skipped")
+            return False
+    return True
+
+
+def _splash_wait(
+    reader: Any | None,
+    period: float,
+    clock: Callable[[], float],
+    nap: Callable[[float], None],
+) -> bool:
+    """Burn one frame period; True if the user pressed, tapped or nudged anything.
+
+    The reader's own poll timeout does the waiting when it can, so a skip lands
+    on the very next frame rather than after a full fixed sleep. What it must
+    *not* do is pace the loop on its own: :meth:`~src.fb.input.InputReader.poll`
+    returns instantly when it has no device registered, which at boot is a live
+    possibility (``deck-input.service`` comes up late, and on this deck an
+    ordering cycle can stop it coming up at all) — and an unpaced full-frame blit
+    loop is precisely the fbtft SPI flood that hard-hangs this kernel. So
+    whatever the poll didn't wait out, we sleep.
+    """
+    started = clock()
+    if reader is not None and reader.poll(timeout=period):
+        return True
+    remaining = period - (clock() - started)
+    if remaining > 0:
+        nap(remaining)
+    return False
 
 
 def to_rgb565(image: Image.Image) -> bytes:

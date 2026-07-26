@@ -21,7 +21,9 @@ bounds.
 
 Fonts: DejaVuSans via ``ImageFont.truetype`` (the deck ships
 ``/usr/share/fonts/truetype/dejavu/``), falling back to Pillow's scalable
-built-in when no TTF is found; cached per size.
+built-in when no TTF is found; cached per size. A text region may ask for
+``mono: true`` instead, which borrows the terminal's fixed-width font and lays
+the string out on its cell grid.
 """
 
 from __future__ import annotations
@@ -45,8 +47,15 @@ _FONT_CANDIDATES = (
 _font_cache: dict[int, ImageFont.FreeTypeFont | ImageFont.ImageFont] = {}
 
 
+def _load_mono(size: int) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
+    """The terminal's fixed-width font, so a ``mono`` region shares its cell grid."""
+    from src.fb.terminal import _load_mono as load
+
+    return load(size)
+
+
 def _load_font(size: int) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
-    """DejaVuSans at *size*, else Pillow's scalable built-in. Cached per size."""
+    """DejaVuSans at *size*, else fontconfig, else Pillow's built-in. Cached."""
     font = _font_cache.get(size)
     if font is None:
         for candidate in _FONT_CANDIDATES:
@@ -56,9 +65,34 @@ def _load_font(size: int) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
             except OSError:
                 continue
         else:
-            font = ImageFont.load_default(size)
+            font = _fc_sans(size) or ImageFont.load_default(size)
         _font_cache[size] = font
     return font
+
+
+def _fc_sans(size: int) -> ImageFont.FreeTypeFont | None:
+    """Ask fontconfig for DejaVu Sans (dev boxes that don't use the Debian path).
+
+    Worth the detour rather than dropping to Pillow's built-in: the screens label
+    themselves with symbols (``☂``, ``◈``, ``⌫``) that DejaVu has and the built-in
+    renders as identical tofu boxes — so a preview rendered off-deck would lie
+    about exactly the thing a preview is for.
+    """
+    import subprocess
+
+    try:
+        out = subprocess.run(
+            ["fc-match", "DejaVu Sans", "--format=%{file}"],
+            capture_output=True,
+            text=True,
+            timeout=2,
+        )
+        path = out.stdout.strip()
+        if path:
+            return ImageFont.truetype(path, size)
+    except (OSError, ValueError):
+        pass
+    return None
 
 
 class Compositor:
@@ -196,6 +230,14 @@ class Compositor:
         Text renders into a region-sized RGBA layer first so glyphs that
         overhang the rect are clipped instead of bleeding into neighbours,
         then alpha-pastes so the fill/background stays visible around them.
+
+        ``mono`` switches to the terminal's fixed-width font *and* to cell-grid
+        placement: width comes from the advance rather than the ink bbox, and the
+        glyphs are drawn at the region origin rather than shrink-wrapped to their
+        ink. Shrink-wrapping would slide the string sideways whenever it happened
+        to start with a space and bob it up and down as ascenders came and went —
+        fine for a label, fatal for anything positioning a caret by column (see
+        :mod:`src.fb.editline`).
         """
         spec = region.text or {}
         value = spec["value"]
@@ -203,16 +245,23 @@ class Compositor:
             return
         x, y, w, h = region.rect  # type: ignore[misc]  # _rect_box guarantees it
         color = resolve_color(spec.get("color", "text"), self.prefs)
-        font = _load_font(spec.get("size", 14))
+        size = spec.get("size", 14)
+        mono = bool(spec.get("mono"))
+        font = _load_mono(size) if mono else _load_font(size)
         layer = Image.new("RGBA", (w, h), (0, 0, 0, 0))
         draw = ImageDraw.Draw(layer)
         bb = draw.textbbox((0, 0), value, font=font)
-        tw, th = bb[2] - bb[0], bb[3] - bb[1]
+        if mono:
+            tw, th = int(font.getlength(value)), h  # th == h -> valign is a no-op
+            dx, dy = 0, 0
+        else:
+            tw, th = bb[2] - bb[0], bb[3] - bb[1]
+            dx, dy = bb[0], bb[1]
         align = spec.get("align", "left")
         valign = spec.get("valign", "middle")
         tx = 0 if align == "left" else (w - tw) // 2 if align == "center" else w - tw
         ty = 0 if valign == "top" else (h - th) // 2 if valign == "middle" else h - th
-        draw.text((tx - bb[0], ty - bb[1]), value, font=font, fill=(*color, 255))
+        draw.text((tx - dx, ty - dy), value, font=font, fill=(*color, 255))
         left, top, right, bottom = box
         if box != (x, y, x + w, y + h):
             layer = layer.crop((left - x, top - y, right - x, bottom - y))

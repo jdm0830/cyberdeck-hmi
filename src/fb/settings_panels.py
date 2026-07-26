@@ -20,7 +20,7 @@ page             store / service
 ``theme``        ``theme.json`` + ``fb-colors.json`` (applied live)
 ``vpn``          :mod:`src.services.vpn` (tailscale, via the terminal)
 ``jobs``         :data:`src.services.jobs.registry`
-``screensaver``  ``prefs.json`` — :class:`~src.services.prefs.ScreensaverConfig`
+``screensaver``  ``prefs.json`` — ``ScreensaverConfig`` + ``BootSplashConfig``
 ``input``        ``input-map.json`` — the daemon hot-reloads on save
 ===============  ==================================================
 
@@ -501,27 +501,40 @@ def _age(seconds: float) -> str:
     return f"{seconds // 3600}h{(seconds % 3600) // 60:02d}m"
 
 
-# --- screensaver ------------------------------------------------------------
+# --- screensaver + boot splash ----------------------------------------------
 
 _MODE_LABELS = {"matrix": "Matrix rain", "skull": "Jack", "off": "off"}
 
 
 def screensaver_screen() -> dict[str, Any]:
-    """Idle behaviour: what to show, after how long, and how far to dim."""
+    """Everywhere the rain shows up: on idle, and over the HMI's own startup.
+
+    One page for both because it is one renderer and one look — splitting them
+    would mean two settings tiles that each cycle the same three mode names.
+    """
     from src.services.prefs import PrefsStore
 
-    cfg = PrefsStore().load().screensaver
+    prefs = PrefsStore().load()
+    cfg = prefs.screensaver
+    boot = prefs.boot_splash
     idle = f"{cfg.idle_seconds}s" if cfg.idle_seconds < 60 else f"{cfg.idle_seconds // 60}m"
     rows: list[_Row] = [
-        ("Mode", _MODE_LABELS.get(cfg.mode, cfg.mode), "set:saver:mode"),
+        ("Idle mode", _MODE_LABELS.get(cfg.mode, cfg.mode), "set:saver:mode"),
         ("Idle after", idle if cfg.enabled else "—", "set:saver:idle"),
         ("Dim to", f"{cfg.dim_percent}%" if cfg.enabled else "—", "set:saver:dim"),
+        ("Boot splash", _MODE_LABELS.get(boot.mode, boot.mode), "set:saver:boot"),
+        ("Splash for", _seconds(boot.seconds) if boot.enabled else "—", "set:saver:bootsecs"),
     ]
     regions = [
         *_rows(rows),
-        _hint("shown after no input", layout.BODY_Y + len(rows) * ROW_STEP),
+        _hint("on idle, and while the HMI starts", layout.BODY_Y + len(rows) * ROW_STEP),
     ]
     return _page("screensaver", "SCREENSAVER", regions)
+
+
+def _seconds(value: float) -> str:
+    """``2.0`` -> ``2s``, ``1.5`` -> ``1.5s`` (no trailing ``.0`` on the panel)."""
+    return f"{value:g}s"
 
 
 # --- input map --------------------------------------------------------------
@@ -757,7 +770,14 @@ def _op_jobs(op: str) -> dict[str, Any] | None:
 
 
 def _op_saver(op: str) -> dict[str, Any] | None:
-    from src.services.prefs import DIM_CHOICES, IDLE_CHOICES, SCREENSAVER_MODES, PrefsStore
+    """Idle screensaver + boot splash ops (one page, one store, see the builder)."""
+    from src.services.prefs import (
+        DIM_CHOICES,
+        IDLE_CHOICES,
+        SCREENSAVER_MODES,
+        SPLASH_SECONDS,
+        PrefsStore,
+    )
 
     store = PrefsStore()
     prefs = store.load()
@@ -768,6 +788,10 @@ def _op_saver(op: str) -> dict[str, Any] | None:
         saver.idle_seconds = _cycle(IDLE_CHOICES, saver.idle_seconds)
     elif op == "dim":
         saver.dim_percent = _cycle(DIM_CHOICES, saver.dim_percent)
+    elif op == "boot":
+        prefs.boot_splash.mode = _cycle(SCREENSAVER_MODES, prefs.boot_splash.mode)
+    elif op == "bootsecs":
+        prefs.boot_splash.seconds = _cycle(SPLASH_SECONDS, prefs.boot_splash.seconds)
     else:
         return None
     store.save(prefs)
