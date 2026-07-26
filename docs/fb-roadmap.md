@@ -117,13 +117,31 @@ Back (soft-key 1 does the same):
   bar's jobs count spans both detached terminals and the `run_detached` registry.
 
 ### Track E — Phase 5 cutover (needs user, on glass)
-- **E1.** `fb-hmi.service` (WorkingDirectory, venv python, `-m src.fb.runtime`,
-  Restart=on-failure); **unbind fbcon in `ExecStartPre`** to kill the vtcon
-  rebind race. Enable in place of `cyberdeck-tui.service`; keep the Textual unit
-  present-but-disabled as the fallback.
-- **E2.** Reboot test with user watching: boots into HMI, input works, idle → Jack.
-- **E3.** Retire fbterm from the boot path; update `deploy/README.md` + memory.
+- **E1.** ✅ `deploy/fb-hmi.service` — installed and enabled on the deck,
+  `cyberdeck-tui.service` disabled (file kept as the documented fallback).
+  `ExecStartPre` does **both** required steps (unbind fbcon **and** prime fb0
+  with a direct `dd` write; either alone still hangs this bit-banged fbtft
+  panel), `ExecStopPost` blacks the panel so a stale last frame can't masquerade
+  as a live UI, `Restart=on-failure`. No tty plumbing: the HMI owns `/dev/fb0`
+  and evdev directly, unlike the fbterm-based Textual unit.
+  - **Boot-cycle gotcha that cost a session:** `deck-input.service` declares
+    both `WantedBy=multi-user.target` and `After=multi-user.target`.
+    `cyberdeck-tui.service` had `After=deck-input.service`, closing the loop —
+    systemd "resolves" it by **silently deleting the UI's start job**, which is
+    why nothing came up on boot (`journalctl -b | grep "ordering cycle"`).
+    `fb-hmi.service` therefore uses `Wants=deck-input.service` with **no
+    `After=`**. The underlying `deck-input.service` bug is in the a7s-cyberdeck
+    project and is still unfixed — buttons don't auto-start on boot either.
+- **E2.** ⛔ Reboot test with user watching: boots into HMI, input works, idle → rain.
+- **E3.** ⛔ Retire fbterm from the boot path; update `deploy/README.md` + memory.
 - Done-criteria = the finish line above.
+
+**Panel-power red herring:** `FBIOBLANK` returns `EINVAL` on this driver and
+`/sys/class/graphics/fb0/blank` is stuck at `4` (POWERDOWN) — yet direct writes
+paint fine. `FrameBuffer.unblank()` wraps the ioctl in
+`contextlib.suppress(OSError)`, so it is a **silent no-op on this panel**. A dark
+panel here means *nothing is running*, not that the panel slept; don't chase the
+blank flag.
 
 ## Dependency order
 

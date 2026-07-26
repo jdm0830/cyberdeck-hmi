@@ -1,0 +1,37 @@
+[Unit]
+Description=CyberDeck fb HMI (direct /dev/fb0 compositor)
+Documentation=file:///opt/cyberdeck-tui/docs/fb-roadmap.md
+# The HMI owns /dev/fb0 and the evdev devices directly — it needs no tty, so
+# none of the getty/tty1 plumbing the Textual unit needs for fbterm applies.
+After=systemd-user-sessions.service
+# Buttons/joystick arrive as uinput events from the RP2040 link. Want it, but do
+# NOT order after multi-user.target through it: deck-input.service is itself
+# WantedBy=multi-user.target, and an After= chain back to that target is an
+# ordering cycle — systemd resolves it by silently DELETING this unit's start
+# job, which is exactly why cyberdeck-tui.service stopped coming up on boot.
+Wants=deck-input.service
+# Nothing else may drive the framebuffer console at the same time.
+Conflicts=cyberdeck-tui.service
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/cyberdeck-tui
+# Two things must happen before we paint, and either alone still hangs on this
+# bit-banged (spi-gpio) fbtft panel:
+#   1. Unbind the kernel console (fbcon) from the fb so it doesn't co-drive the
+#      deferred-io path and rebind the vtcon under us.
+#   2. Prime the framebuffer with one plain write() — a fresh defio buffer hangs
+#      on the first page fault until a fops write() initialises it.
+# Leading '-' so a panel that needs neither can still start.
+ExecStartPre=-/bin/sh -c 'for v in /sys/class/vtconsole/vtcon*; do case "$(cat "$v/name" 2>/dev/null)" in *rame*buffer*) echo 0 > "$v/bind";; esac; done; dd if=/dev/zero of=/dev/fb0 bs=153600 count=1 2>/dev/null'
+ExecStart=/opt/cyberdeck-tui/.venv/bin/python -u -m src.fb.runtime --screen screens/menu.yaml
+# fb0 keeps the last frame after we exit; leave the panel black rather than a
+# frozen half-drawn UI that looks like a live screen.
+ExecStopPost=-/bin/sh -c 'dd if=/dev/zero of=/dev/fb0 bs=153600 count=1 2>/dev/null'
+Restart=on-failure
+RestartSec=2
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target
