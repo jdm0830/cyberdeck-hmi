@@ -8,9 +8,9 @@ action is currently a stub.
 
 ## Where we are (context for a fresh session)
 
-Phase 4 of the direct-`/dev/fb0` HMI is **done, committed (`b5c49e4`), pushed,
-and open as PR #2** (`perf/no-scroll-spi-panel` → `main`). The HMI is a real,
-navigable UI on glass:
+Phase 4 of the direct-`/dev/fb0` HMI is **done and merged to `main`** — PR #2
+(`perf/no-scroll-spi-panel` → `main`, merge `8a1adcb`); the branch is deleted and
+new work starts from `origin/main`. The HMI is a real, navigable UI on glass:
 
 - `src/fb/layout.py` — single geometry source (base→derived tokens, `$TOKEN`
   substitution in YAML, shared `chrome()` root/standard/nav). **Every screen
