@@ -10,6 +10,10 @@ After=systemd-user-sessions.service
 # ordering cycle — systemd resolves it by silently DELETING this unit's start
 # job, which is exactly why cyberdeck-tui.service stopped coming up on boot.
 Wants=deck-input.service
+# Ordering matters: InputReader.open() enumerates /dev/input once at startup and
+# never re-scans, so the daemon's uinput devices must exist first or the
+# controller/joystick are silently dead until something restarts this unit.
+After=deck-input.service
 # Nothing else may drive the framebuffer console at the same time.
 Conflicts=cyberdeck-tui.service
 
