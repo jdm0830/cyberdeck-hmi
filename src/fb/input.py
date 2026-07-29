@@ -39,6 +39,7 @@ from __future__ import annotations
 import contextlib
 import json
 import selectors
+import time
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Protocol
 
@@ -412,7 +413,13 @@ def _enumerate_evdev() -> list[Any]:
 
 # ── the reader ────────────────────────────────────────────────────────────────
 
-NAV_STEP = 24  # accumulated pointer motion (px-ish) per Nav step in nav mode
+NAV_STEP = 40  # accumulated pointer motion (px-ish) per Nav step in nav mode
+# Key-repeat pacing for joystick nav. Without this a single flick emitted two or
+# three Nav events at once, because one poll could carry several NAV_STEPs worth
+# of accumulated travel. One nudge must mean exactly one step.
+NAV_REPEAT_DELAY = 0.38  # hold this long before auto-repeat kicks in
+NAV_REPEAT_INTERVAL = 0.14  # then one step per this long while held
+NAV_IDLE_RESET = 0.20  # no motion for this long ⇒ stick re-centred
 
 
 class InputReader:
@@ -463,6 +470,10 @@ class InputReader:
         self._mods = {"shift": False, "ctrl": False, "alt": False}
         self._ax = 0
         self._ay = 0
+        # joystick nav pacing (see _drain_nav)
+        self._nav_last = 0.0  # when the last Nav was emitted
+        self._nav_reps = 0  # 0 = next emit is the initial step
+        self._nav_motion = 0.0  # when pointer motion was last seen
 
     def _device_roles(self) -> list[tuple[Device, str]]:
         out: list[tuple[Device, str]] = []
@@ -709,6 +720,8 @@ class InputReader:
             if dx or dy:
                 out.append(Pointer(dx, dy))
         else:
+            if dx or dy:
+                self._nav_motion = time.monotonic()
             self._ax += dx
             self._ay += dy
             out.extend(self._drain_nav())
@@ -716,17 +729,38 @@ class InputReader:
         return out
 
     def _drain_nav(self) -> list[Nav]:
-        """Emit one Nav per ``nav_step`` of accumulated pointer travel."""
-        out: list[Nav] = []
-        step = self.nav_step
-        while abs(self._ax) >= step or abs(self._ay) >= step:
-            if abs(self._ax) >= abs(self._ay):
-                out.append(Nav("right" if self._ax > 0 else "left"))
-                self._ax -= step if self._ax > 0 else -step
-            else:
-                out.append(Nav("down" if self._ay > 0 else "up"))
-                self._ay -= step if self._ay > 0 else -step
-        return out
+        """Emit **at most one** Nav per call, paced like key-repeat.
+
+        A flick gives exactly one step. Holding the stick repeats after
+        ``NAV_REPEAT_DELAY`` and then every ``NAV_REPEAT_INTERVAL``. Emitting a
+        burst per poll — which the old ``while`` loop did whenever a poll
+        carried several ``nav_step``s of travel — is what made one nudge jump
+        two rows.
+        """
+        now = time.monotonic()
+        if now - self._nav_motion > NAV_IDLE_RESET:
+            # stick re-centred: drop residue so it can't stack into a jump
+            self._ax = self._ay = 0
+            self._nav_reps = 0
+            return []
+        if abs(self._ax) < self.nav_step and abs(self._ay) < self.nav_step:
+            return []
+        if self._nav_reps == 0:
+            gap = 0.0  # first step is immediate
+        elif self._nav_reps == 1:
+            gap = NAV_REPEAT_DELAY
+        else:
+            gap = NAV_REPEAT_INTERVAL
+        if now - self._nav_last < gap:
+            return []
+        if abs(self._ax) >= abs(self._ay):
+            direction = "right" if self._ax > 0 else "left"
+        else:
+            direction = "down" if self._ay > 0 else "up"
+        self._ax = self._ay = 0  # reset, not subtract — no carry-over
+        self._nav_last = now
+        self._nav_reps += 1
+        return [Nav(direction)]
 
 
 # ── hit testing ───────────────────────────────────────────────────────────────

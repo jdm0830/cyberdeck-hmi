@@ -326,12 +326,38 @@ def test_key_to_bytes() -> None:
 # --- pointer (joystick-as-mouse / real mouse) ----------------------------------
 
 
-def test_pointer_nav_thresholds_motion() -> None:
+def test_pointer_nav_emits_one_step_per_flick(monkeypatch) -> None:
+    """One nudge = one step, however much travel arrives in a single poll.
+
+    The old behaviour drained the accumulator in a loop, so a poll carrying
+    2.5 nav_steps emitted two Navs and the selection jumped two rows.
+    """
+    import src.fb.input as fb_input
+
+    now = [1000.0]
+    monkeypatch.setattr(fb_input.time, "monotonic", lambda: now[0])
+
     dev = FakeDevice("cyberdeck-pointer")
     reader = InputReader(pointers=[dev], nav_step=10)
-    dev.push(Ev(EV_REL, REL_X, 25), Ev(EV_SYN, SYN_REPORT, 0))  # +25 → two right steps
-    assert reader.poll(0) == [Nav("right"), Nav("right")]
-    dev.push(Ev(EV_REL, REL_Y, -12), Ev(EV_SYN, SYN_REPORT, 0))  # up
+
+    dev.push(Ev(EV_REL, REL_X, 25), Ev(EV_SYN, SYN_REPORT, 0))  # 2.5 steps of travel
+    assert reader.poll(0) == [Nav("right")]  # still only ONE step
+
+    # held, but inside the repeat delay → nothing yet
+    now[0] += 0.1
+    dev.push(Ev(EV_REL, REL_X, 25), Ev(EV_SYN, SYN_REPORT, 0))
+    assert reader.poll(0) == []
+
+    # past the repeat delay → exactly one more
+    now[0] += fb_input.NAV_REPEAT_DELAY
+    dev.push(Ev(EV_REL, REL_X, 25), Ev(EV_SYN, SYN_REPORT, 0))
+    assert reader.poll(0) == [Nav("right")]
+
+    # stick released: idle longer than the reset window clears the accumulator,
+    # so leftover travel cannot stack into a surprise jump later
+    now[0] += fb_input.NAV_IDLE_RESET + 0.1
+    assert reader.poll(0) == []
+    dev.push(Ev(EV_REL, REL_Y, -12), Ev(EV_SYN, SYN_REPORT, 0))  # fresh flick up
     assert reader.poll(0) == [Nav("up")]
     reader.close()
 
