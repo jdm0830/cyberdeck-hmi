@@ -20,6 +20,24 @@ from ..utils.paths import extract_executable, resolve_exec_path
 # or one package provides several tools. Anything not listed defaults to the
 # binary name.
 TOOL_PACKAGES: dict[str, str] = {
+    # Core Linux utilities. These are NOT named after their binary — they ship in
+    # a utility package that provides many of them at once, so one entry here
+    # covers several tools and none of them ever needs a separate install. Left
+    # unmapped they fell through to package_for()'s binary-name default and the
+    # deck tried to `apt-get install df`, which has no candidate on Debian.
+    "base64": "coreutils",
+    "df": "coreutils",
+    "du": "coreutils",
+    "ip": "iproute2",
+    "ss": "iproute2",
+    "dmesg": "util-linux",
+    "lsblk": "util-linux",
+    "journalctl": "systemd",
+    "ping": "iputils-ping",
+    # Debian names that differ from the upstream/Kali ones
+    "ipython": "ipython3",
+    "nethack": "nethack-console",
+    "tldr": "tealdeer",
     # Radio / SDR
     "rtl_433": "rtl-433",
     "rtl_power": "rtl-sdr",
@@ -39,10 +57,13 @@ TOOL_PACKAGES: dict[str, str] = {
     "nmtui": "network-manager",
     "iw": "iw",
     "ncat": "ncat",
-    # DNS (dnsutils provides dig/host/nslookup on Debian)
-    "dig": "dnsutils",
-    "host": "dnsutils",
-    "nslookup": "dnsutils",
+    # DNS — one package provides dig/host/nslookup. Debian renamed dnsutils to
+    # bind9-dnsutils; the old name is a transitional package with no candidate
+    # on trixie, so it must be the real one here.
+    "dig": "bind9-dnsutils",
+    "host": "bind9-dnsutils",
+    "nslookup": "bind9-dnsutils",
+    "dnsutils": "bind9-dnsutils",
     # Wireless
     "airmon-ng": "aircrack-ng",
     "airodump-ng": "aircrack-ng",
@@ -126,14 +147,29 @@ def package_for(binary: str) -> str:
 class Install:
     """How to install a tool.
 
-    kind: ``apt`` | ``pipx`` | ``npm`` | ``go``.
+    kind: ``apt`` | ``pipx`` | ``npm`` | ``go`` | ``manual``.
     spec: apt package / pip name or ``git+url`` / npm package / go module path.
+          For ``manual`` it is a short human reason, shown instead of an offer.
     bin:  binary name (used to symlink ``go install`` output onto PATH).
     """
 
     kind: str
     spec: str
     bin: str = ""
+
+
+# Tools with no sane automated install on this deck. They are NOT offered as a
+# one-tap install — the UI shows the reason instead of failing halfway through.
+# Keep this list short and justified; it is an admission, not a dumping ground.
+MANUAL_INSTALL: dict[str, str] = {
+    # Ruby app with a very large dependency tree; not in Debian, and a source
+    # build does not fit a 6.8 GB card with ~2.6 GB free. Install deliberately,
+    # not from a tool tile.
+    "msfconsole": "not packaged for Debian - install separately",
+    "msfvenom": "not packaged for Debian - install separately",
+    # Ruby + node, same story.
+    "beef-xss": "not packaged for Debian - install separately",
+}
 
 
 # Tools we install from pip/pipx/npm/go instead of apt — these track upstream
@@ -160,7 +196,9 @@ TOOL_INSTALL: dict[str, Install] = {
 
 
 def install_for(binary: str) -> Install:
-    """Preferred install method for *binary* (pipx/go/npm beat apt)."""
+    """Preferred install method for *binary* (manual beats pipx/go/npm beats apt)."""
+    if binary in MANUAL_INSTALL:
+        return Install("manual", MANUAL_INSTALL[binary])
     return TOOL_INSTALL.get(binary) or Install("apt", package_for(binary))
 
 
@@ -184,8 +222,14 @@ def build_install_script(installs: list[Install]) -> str:
     pipx = sorted({i.spec for i in installs if i.kind == "pipx"})
     npm = sorted({i.spec for i in installs if i.kind == "npm"})
     go = sorted({(i.spec, i.bin) for i in installs if i.kind == "go"})
+    manual = sorted({i.spec for i in installs if i.kind == "manual"})
 
     lines = ["echo '== CyberDeckOS tool install =='"]
+    if manual:
+        # Say so up front rather than let the user watch a run that was never
+        # going to install these.
+        lines.append("echo '--- skipped (no automated install) ---'")
+        lines.extend(f"echo '  {reason}'" for reason in manual)
     if apt:
         lines.append("echo '--- apt ---'")
         lines.append("sudo apt-get update || true")

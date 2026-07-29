@@ -199,14 +199,27 @@ class TestToolkit:
 
     def test_dns_and_nettools_present(self):
         from src.toolkit import build_explore
+        from src.utils.paths import extract_executable
 
         by_id = {c.id: c for c in build_explore()}
-        net_binaries = {t.label for t in by_id["net"].items}
-        assert {"ifconfig", "netstat"} <= net_binaries
-        dns_labels = " ".join(t.label for t in by_id["dns"].items)
-        assert "dig" in dns_labels and "nslookup" in dns_labels
-        sniff_labels = " ".join(t.label for t in by_id["sniff"].items)
-        assert "Wireshark" in sniff_labels  # tshark
+
+        def binaries(cat_id: str) -> set[str]:
+            """The actual executables a category runs.
+
+            Assert on these, not on labels: labels are prose for the panel
+            ("ifconfig (addrs)", "arp table") and get reworded freely, which is
+            what stale-failed this test. The binary is the contract.
+            """
+            out = set()
+            for item in by_id[cat_id].items:
+                exe = extract_executable(item.exec) if item.exec else None
+                if exe:
+                    out.add(exe.split("/")[-1])
+            return out
+
+        assert {"ifconfig", "netstat"} <= binaries("net")
+        assert {"dig", "nslookup"} <= binaries("dns")
+        assert "tshark" in binaries("sniff")
 
 
 class TestInstallMethods:
@@ -244,3 +257,52 @@ class TestInstallMethods:
             [Install("apt", "nmap"), Install("apt", "nmap"), Install("pipx", "wfuzz")]
         )
         assert script.count("nmap") == 1
+
+
+class TestPackageMapping:
+    """Built-ins must resolve to the utility package that provides them."""
+
+    def test_core_utilities_map_to_their_package_not_their_binary(self):
+        from src.services.tool_catalog import package_for
+
+        # Left unmapped these fell through to the binary-name default, so the
+        # deck tried `apt-get install df` — no such package on Debian.
+        assert package_for("base64") == "coreutils"
+        assert package_for("df") == "coreutils"
+        assert package_for("ip") == "iproute2"
+        assert package_for("ss") == "iproute2"
+        assert package_for("dmesg") == "util-linux"
+        assert package_for("journalctl") == "systemd"
+        assert package_for("ping") == "iputils-ping"
+
+    def test_one_package_covers_several_binaries(self):
+        from src.services.tool_catalog import package_for
+
+        for pkg, bins in (
+            ("coreutils", ("base64", "df", "du")),
+            ("iproute2", ("ip", "ss")),
+            ("util-linux", ("dmesg", "lsblk")),
+            ("bind9-dnsutils", ("dig", "host", "nslookup")),
+        ):
+            assert {package_for(b) for b in bins} == {pkg}
+
+    def test_renamed_debian_packages_resolve(self):
+        from src.services.tool_catalog import package_for
+
+        # These names exist but have no installation candidate on trixie.
+        assert package_for("dnsutils") == "bind9-dnsutils"
+        assert package_for("ipython") == "ipython3"
+        assert package_for("nethack") == "nethack-console"
+        assert package_for("tldr") == "tealdeer"
+
+
+class TestManualInstalls:
+    def test_metasploit_is_manual_and_never_scripted(self):
+        from src.services.tool_catalog import build_install_script, install_for
+
+        for binary in ("msfconsole", "msfvenom", "beef-xss"):
+            assert install_for(binary).kind == "manual"
+        script = build_install_script([install_for(b) for b in ("msfconsole", "nmap")])
+        assert "metasploit" not in script.lower()
+        assert "nmap" in script  # the rest of the batch still installs
+        assert "no automated install" in script  # and it says why
