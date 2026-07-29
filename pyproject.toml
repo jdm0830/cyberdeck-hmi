@@ -31,6 +31,12 @@ dependencies = [
     "pillow>=10.0",  # src/fb: framebuffer HMI renderer (Canvas, image regions)
     "numpy>=1.24",   # src/fb: fast RGB565 conversion
     "pyte>=0.8",     # src/fb/terminal: pure-Python VT emulator for the PTY terminal
+    # src/fb/input: reading the real evdev nodes (touch, controller, keyboard,
+    # the RP2040's uinput devices). Undeclared until 2026-07-29 — it had been
+    # installed by hand on the running deck, so a card built from this repo got
+    # a venv without it and fb-hmi died at startup with
+    # "python-evdev is required to open real input devices".
+    "evdev>=1.6",
 ]
 
 [project.optional-dependencies]
