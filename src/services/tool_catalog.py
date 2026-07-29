@@ -168,7 +168,9 @@ def resolve_binary(binary: str) -> str | None:
 class Install:
     """How to install a tool.
 
-    kind: ``apt`` | ``pipx`` | ``npm`` | ``go`` | ``manual``.
+    kind: ``apt`` | ``pipx`` | ``npm`` | ``go`` | ``binary`` | ``manual``.
+          ``binary`` = an upstream prebuilt release fetched by
+          ``a7s-cyberdeck/deploy/install-binaries.sh`` (version pinned there).
     spec: apt package / pip name or ``git+url`` / npm package / go module path.
           For ``manual`` it is a short human reason, shown instead of an offer.
     bin:  binary name (used to symlink ``go install`` output onto PATH).
@@ -215,10 +217,13 @@ TOOL_INSTALL: dict[str, Install] = {
     # it at all; it is a script tree. Debian packages it properly.
     "sqlmap": Install("apt", "sqlmap"),
     "commix": Install("pipx", "git+https://github.com/commixproject/commix"),
-    # Go (go install @latest = build current git tip, then symlink onto PATH)
-    "ffuf": Install("go", "github.com/ffuf/ffuf/v2", "ffuf"),
-    "gobuster": Install("go", "github.com/OJ/gobuster/v3", "gobuster"),
-    "bettercap": Install("go", "github.com/bettercap/bettercap", "bettercap"),
+    # NOT go. Installing a ~600 MB Go toolchain on a 4 GB deck to build tools
+    # that upstream already publishes as static arm64 binaries is the wrong
+    # trade; deploy/install-binaries.sh fetches pinned releases instead. And
+    # bettercap needs no third source at all — Debian packages it.
+    "ffuf": Install("binary", "ffuf", "ffuf"),
+    "gobuster": Install("binary", "gobuster", "gobuster"),
+    "bettercap": Install("apt", "bettercap"),
     "esptool": Install("pipx", "esptool"),
     "esptool.py": Install("pipx", "esptool"),
 }

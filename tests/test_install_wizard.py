@@ -9,7 +9,7 @@ from textual.widgets import Button
 from src.models import MenuItem
 from src.screens.install_wizard import InstallWizardScreen
 from src.screens.menu import default_main_menu
-from src.services.tool_catalog import catalog_from_items, package_for
+from src.services.tool_catalog import Install, catalog_from_items, package_for
 from src.utils.paths import extract_executable, is_command_available
 from src.widgets.menu_grid import MenuGrid
 from src.widgets.setting_row import CycleRow
@@ -234,8 +234,13 @@ class TestInstallMethods:
         # cannot install it at all.
         assert install_for("sqlmap").kind == "apt"
         assert install_for("commix").spec.startswith("git+")  # latest from git
+        # ffuf/gobuster are prebuilt upstream binaries, not go builds: a ~600 MB
+        # Go toolchain on a 4 GB deck to build what upstream already ships as a
+        # static arm64 binary is the wrong trade. bettercap needs no third source
+        # at all — Debian packages it.
         ffuf = install_for("ffuf")
-        assert ffuf.kind == "go" and ffuf.bin == "ffuf"
+        assert ffuf.kind == "binary" and ffuf.bin == "ffuf"
+        assert install_for("bettercap").kind == "apt"
         # No special method -> apt fallback with the mapped package.
         assert install_for("nmap") == install_for("nmap")
         assert install_for("nmap").kind == "apt" and install_for("nmap").spec == "nmap"
@@ -246,6 +251,7 @@ class TestInstallMethods:
 
         script = build_install_script(
             [install_for(b) for b in ["nmap", "ifconfig", "mitmproxy", "ffuf"]]
+            + [Install("go", "example.com/x", "x")]  # keep the go branch covered
         )
         # apt batched on one line
         assert "apt-get install -y ifconfig nmap" in script or "net-tools nmap" in script
@@ -253,8 +259,8 @@ class TestInstallMethods:
         assert "command -v pipx" in script and "pipx install mitmproxy" in script
         # go + symlink onto PATH
         assert "command -v go" in script
-        assert "go install github.com/ffuf/ffuf/v2@latest" in script
-        assert "/usr/local/bin/ffuf" in script
+        assert "go install example.com/x@latest" in script
+        assert "/usr/local/bin/x" in script  # go binaries get symlinked onto PATH
 
     def test_build_install_script_dedupes(self):
         from src.services.tool_catalog import Install, build_install_script
