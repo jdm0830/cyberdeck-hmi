@@ -427,3 +427,63 @@ def test_bare_pageup_goes_to_the_child_shift_pageup_scrolls(runtime: Runtime) ->
     assert term.scroll_offset == term.rows - 1
     assert len(sent) == 1, "Shift+PageUp is claimed by the HMI"
     term.close()
+
+
+# --- per-tool install flow (feature parity with the Textual ·get badge) --------
+
+
+def test_missing_tool_offers_install_not_run() -> None:
+    """A missing tool cannot be run — the button must install, not fail in a PTY."""
+    from src.fb.catalog import tool_screen
+
+    scr = tool_screen("net", "net-ncat")
+    btn = next(r for r in scr["regions"] if r["id"] == "btn-run")
+    action = btn["touch"]["action"]
+    label = btn["text"]["value"]
+    if "INSTALL" in label:
+        assert action.startswith("get:"), "install button must fire get:"
+    else:
+        assert action.startswith("run:"), "installed tool still edits+runs"
+
+
+def test_manual_tool_is_not_offered_for_install() -> None:
+    """metasploit must never present a one-tap install (it cannot succeed)."""
+    from src.fb.catalog import tool_screen
+
+    scr = tool_screen("pentest", "pentest-msf")
+    btn = next(r for r in scr["regions"] if r["id"] == "btn-run")
+    status = next(r for r in scr["regions"] if r["id"] == "status")
+    assert not btn["touch"]["action"].startswith("get:")
+    assert "install separately" in status["text"]["value"]
+
+
+def test_category_grid_badges_missing_tools() -> None:
+    from src.fb.catalog import category_screen
+
+    scr = category_screen("net")
+    labels = [i["label"] for i in scr["items"]]
+    # Whatever is missing on this host is badged; nothing installed is.
+    from src.fb.catalog import _find_tool
+    from src.utils.paths import is_command_available
+
+    for item, label in zip(scr["items"], labels, strict=True):
+        tool = _find_tool("net", item["id"])
+        present = is_command_available(getattr(tool, "exec", "") or "")
+        assert ("·get" in label) is (not present), f"{label} badge disagrees with PATH"
+
+
+def test_get_action_confirms_then_runs_installer_in_terminal(runtime: Runtime) -> None:
+    launched: list[tuple[str, str]] = []
+    runtime._launch_terminal = lambda cmd, title: launched.append((cmd, title))  # type: ignore[method-assign]
+
+    runtime.dispatch("get:net:sleeper")
+    assert runtime.modal is not None, "install must be confirmed, never silent"
+    assert not launched, "nothing runs before the user confirms"
+
+    runtime.close_modal(True)
+    assert launched, "confirming must run the installer"
+    cmd, title = launched[0]
+    # The title names the BINARY being fetched, not the catalogue tool id — the
+    # fixture's "sleeper" tool runs `sleep`, and that is what gets installed.
+    assert "sleep" in title
+    assert "apt-get install" in cmd or "pipx install" in cmd or "go install" in cmd

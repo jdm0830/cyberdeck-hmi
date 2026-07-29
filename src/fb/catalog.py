@@ -52,10 +52,17 @@ def category_screen(cat_id: str) -> dict[str, Any]:
                 }
             ],
         }
-    items = [
-        {"id": tool.id, "label": tool.label, "action": f"tool:{cat_id}:{tool.id}"}
-        for tool in (cat.items or [])
-    ]
+    # Badge tools that are not on PATH with "·get", the same marker the Textual
+    # MenuGrid used — a missing tool stays tappable (drilling in offers the
+    # install), it just says so up front instead of failing in the PTY.
+    from src.utils.paths import is_command_available
+
+    items = []
+    for tool in cat.items or []:
+        label = str(tool.label)
+        if not is_command_available(getattr(tool, "exec", "") or ""):
+            label = f"{label} ·get"
+        items.append({"id": tool.id, "label": label, "action": f"tool:{cat_id}:{tool.id}"})
     return {
         "id": f"cat-{cat_id}",
         "background": "bg",
@@ -136,10 +143,35 @@ def tool_screen(cat_id: str, tool_id: str) -> dict[str, Any]:
             ],
         }
 
-    command = _clean_command(getattr(tool, "exec", "") or "")
-    installed = is_command_available(getattr(tool, "exec", "") or "")
-    status = "Installed ✓" if installed else "Not installed — needs ·get"
-    status_color = "accent" if installed else "accent2"
+    from src.services.tool_catalog import install_for
+    from src.utils.paths import extract_executable
+
+    raw_exec = getattr(tool, "exec", "") or ""
+    command = _clean_command(raw_exec)
+    installed = is_command_available(raw_exec)
+    binary = (extract_executable(raw_exec) or "").split("/")[-1]
+    install = install_for(binary) if binary else None
+    manual = install is not None and install.kind == "manual"
+
+    if installed:
+        status, status_color = "Installed ✓", "accent"
+    elif manual:
+        status, status_color = install.spec, "muted"  # the reason, not an offer
+    else:
+        via = f" (via {install.kind})" if install is not None else ""
+        status, status_color = f"Not installed{via}", "accent2"
+
+    # The primary button is whatever the tool actually needs next: a missing tool
+    # cannot be run, so offering EDIT & RUN would just fail in the PTY. A manual
+    # tool gets no action at all — the status line already says why.
+    if installed or manual:
+        btn_label = "EDIT & RUN" if installed else "UNAVAILABLE"
+        btn_action = f"run:{cat_id}:{tool_id}" if installed else "back"
+        btn_fill = "accent" if installed else "surface2"
+    else:
+        btn_label = f"INSTALL {install.spec.split('/')[-1]}" if install else "INSTALL"
+        btn_action = f"get:{cat_id}:{tool_id}"
+        btn_fill = "accent2"
     x, w = layout.BODY_X + 6, layout.BODY_W - 12
     run_h = 46
     return {
@@ -179,11 +211,17 @@ def tool_screen(cat_id: str, tool_id: str) -> dict[str, Any]:
                 "id": "btn-run",
                 "rect": [x, layout.BOTTOMBAR_Y - run_h - 6, w, run_h],
                 "z": 2,
-                "fill": "accent",
-                # Not plain "RUN": the button opens the line editor on this
-                # command first, and the label should say so before the tap.
-                "text": {"value": "EDIT & RUN", "color": "bg", "size": 18, "align": "center"},
-                "touch": {"action": f"run:{cat_id}:{tool_id}"},
+                "fill": btn_fill,
+                # Not plain "RUN": for an installed tool the button opens the
+                # line editor on this command first, and the label says so
+                # before the tap. For a missing one it installs instead.
+                "text": {
+                    "value": btn_label,
+                    "color": "bg" if btn_fill != "surface2" else "muted",
+                    "size": 16 if len(btn_label) > 11 else 18,
+                    "align": "center",
+                },
+                "touch": {"action": btn_action},
             },
         ],
     }

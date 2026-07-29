@@ -520,6 +520,9 @@ class Runtime:
         elif action.startswith("run:"):
             _, cat_id, tool_id = action.split(":", 2)
             self._open_terminal(cat_id, tool_id)
+        elif action.startswith("get:"):
+            _, cat_id, tool_id = action.split(":", 2)
+            self._confirm_install(cat_id, tool_id)
         elif action.startswith("pow:"):
             self._confirm_power(action.split(":", 1)[1])
         elif action.startswith("net:"):
@@ -881,6 +884,48 @@ class Runtime:
                 self.terminal.scroll_page(-1 if event.keysym == "pageup" else 1)
             else:
                 self.terminal.send(key_to_bytes(event))
+
+    def _confirm_install(self, cat_id: str, tool_id: str) -> None:
+        """Offer to install ONE tool, then run the install in the PTY terminal.
+
+        Per-tool and on demand — there is deliberately no "install everything"
+        button. It goes through the terminal rather than a silent subprocess so
+        apt's output is visible, and scrollback makes a long run reviewable.
+        """
+        from src.services.tool_catalog import build_install_script, install_for
+        from src.utils.paths import extract_executable
+
+        if self.command_source is None:
+            logger.info("get %s:%s ignored — no command_source wired", cat_id, tool_id)
+            return
+        found = self.command_source(cat_id, tool_id)
+        if found is None:
+            logger.info("get %s:%s ignored — unknown tool", cat_id, tool_id)
+            return
+        command, label = found
+        binary = (extract_executable(command) or "").split("/")[-1]
+        if not binary:
+            logger.info("get %s:%s ignored — no binary to install", cat_id, tool_id)
+            return
+        install = install_for(binary)
+        if install.kind == "manual":
+            self.open_modal(
+                Modal(title=label, message=install.spec, confirm_label="OK"),
+                on_result=lambda _ok: None,
+            )
+            return
+        self.open_modal(
+            Modal(
+                title=f"Install {binary}",
+                message=f"Fetch {install.spec} via {install.kind}?",
+                confirm_label="Install",
+            ),
+            on_result=lambda ok: (
+                self._launch_terminal(build_install_script([install]), f"install {binary}")
+                if ok
+                else None
+            ),
+        )
 
     def _confirm_power(self, what: str) -> None:
         """Confirm a power action, then run it via the injected ``power_exec``."""
