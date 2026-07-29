@@ -363,6 +363,9 @@ HINT_X = BG_X + BG_W + 6
 # sends it, so no tool loses a key to the HMI. Replaced by the exit status once
 # the child finishes.
 KEY_HINT = "^⌫=back"
+# Lines of history kept above the visible grid. 1000 rows of 45 cells is cheap
+# next to a PTY, and covers the output of a scan worth walking away from.
+SCROLLBACK_LINES = 1000
 
 
 def terminal_frame(title: str) -> ScreenDef:
@@ -472,7 +475,13 @@ class TerminalController:
 
     def open(self, command: str, *, title: str | None = None) -> None:
         """Paint the frame, spawn *command* in a PTY, and show the first frame."""
-        self.screen = pyte.Screen(self.cols, self.rows)
+        # HistoryScreen, not Screen: it keeps scrolled-off lines so Nav/Scroll can
+        # walk back through them. ratio is set so one prev_page/next_page moves
+        # exactly ONE line (pyte uses ceil(lines * ratio)); pages are built from
+        # that, which gives the encoder line-granularity it would not otherwise get.
+        self.screen = pyte.HistoryScreen(
+            self.cols, self.rows, history=SCROLLBACK_LINES, ratio=1.0 / self.rows
+        )
         self.stream = pyte.ByteStream(self.screen)
         self.title = title or command
         self.visible = True
@@ -499,9 +508,20 @@ class TerminalController:
         """Read the PTY, advance the emulator, blit changed rows. Cheap when idle."""
         if self.session is None or self.screen is None:
             return
+        was_scrolled = self.scrolled
         data = self.session.read()
         if data:
             self.stream.feed(data)  # type: ignore[union-attr]
+        # pyte's HistoryScreen snaps the view back to the live tail as soon as new
+        # output arrives, so the "-N ▲" indicator would otherwise lie.
+        if (
+            was_scrolled
+            and not self.scrolled
+            and self._set_hint(self._scroll_hint())
+            and self.visible
+            and self.frame is not None
+        ):
+            self.comp.render_region(self.frame, "thint")
         if not self.exited and not self.session.alive():
             leftover = self.session.read()
             if leftover:
@@ -532,6 +552,76 @@ class TerminalController:
         if self.session is not None:
             self.session.write(data)
 
+    # --- scrollback ----------------------------------------------------------
+
+    @property
+    def scrolled(self) -> bool:
+        """True while the view is somewhere above the live tail."""
+        return self.screen is not None and bool(self.screen.history.bottom)
+
+    @property
+    def scroll_offset(self) -> int:
+        """How many lines above the live tail the view currently sits."""
+        return len(self.screen.history.bottom) if self.screen is not None else 0
+
+    def scroll(self, lines: int) -> bool:
+        """Move the view *lines* rows through history; negative = older.
+
+        Returns True if the view actually moved, so the caller can tell a real
+        scroll from hitting either end (the runtime uses that to stay quiet
+        rather than repaint on every blocked nudge).
+        """
+        if self.screen is None or lines == 0:
+            return False
+        before = self.screen.history.position
+        step = self.screen.prev_page if lines < 0 else self.screen.next_page
+        for _ in range(abs(lines)):
+            step()
+        if self.screen.history.position == before:
+            return False
+        self._after_scroll()
+        return True
+
+    def scroll_page(self, pages: int) -> bool:
+        """Move whole screens' worth, built from the one-line step."""
+        return self.scroll(pages * max(1, self.rows - 1))
+
+    def to_live(self) -> bool:
+        """Jump back to the live tail (Select). True if the view moved."""
+        if self.screen is None or not self.scrolled:
+            return False
+        # bounded: each next_page consumes one line of history.bottom
+        for _ in range(SCROLLBACK_LINES + self.rows):
+            before = self.screen.history.position
+            self.screen.next_page()
+            if self.screen.history.position == before:
+                break
+            if not self.screen.history.bottom:
+                break
+        self._after_scroll()
+        return True
+
+    def _after_scroll(self) -> None:
+        """Repaint the whole grid and refresh the hint after a view change.
+
+        pyte marks every row dirty on a page move, and the rows now hold history
+        rather than live output, so a full repaint is the honest thing — and it
+        is the safe fbtft write shape anyway.
+        """
+        if self.screen is None:
+            return
+        self.screen.dirty.clear()
+        if not self.visible:
+            return
+        if self._set_hint(self._scroll_hint()) and self.frame is not None:
+            self.comp.render_region(self.frame, "thint")
+        self._render_rows(range(self.rows))
+
+    def _scroll_hint(self) -> str:
+        if self.scrolled:
+            return f"-{self.scroll_offset} ▲ sel=live"
+        return self._exit_hint() if self.exited else KEY_HINT
+
     def close(self) -> None:
         """Kill the child and drop all state (the runtime repaints the caller)."""
         if self.session is not None:
@@ -550,7 +640,9 @@ class TerminalController:
         if not rows:
             return
         cursor_row = self.screen.cursor.y
-        show_cursor = not self.screen.cursor.hidden and not self.exited
+        # No cursor while scrolled back: its coordinates belong to the live tail,
+        # so drawing it over history would point at an unrelated cell.
+        show_cursor = not self.screen.cursor.hidden and not self.exited and not self.scrolled
         for y in rows:
             cursor_col = self.screen.cursor.x if (show_cursor and y == cursor_row) else None
             self.renderer.paint_row(self.screen, y, cursor_col=cursor_col)

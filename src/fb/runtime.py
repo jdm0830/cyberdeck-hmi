@@ -860,9 +860,25 @@ class Runtime:
                 self._close_terminal()
             else:
                 self._background_terminal()
+        elif isinstance(event, Nav):
+            # Joystick/arrows walk the scrollback. Left/right page, up/down step.
+            if event.direction in ("up", "down"):
+                self.terminal.scroll(-1 if event.direction == "up" else 1)
+            else:
+                self.terminal.scroll_page(-1 if event.direction == "left" else 1)
+        elif isinstance(event, Scroll):
+            self.terminal.scroll(-event.delta)  # wheel/encoder up = back in time
+        elif isinstance(event, Select):
+            self.terminal.to_live()
         elif isinstance(event, Key):
             if event.keysym == "backspace" and event.ctrl:
                 self._close_terminal()  # reserved for the HMI (see the docstring)
+            elif event.keysym in ("pageup", "pagedown") and event.shift:
+                # Shift+PageUp/Down is the xterm scrollback convention precisely
+                # because programs never see it. Bare PageUp/Down stays with the
+                # child — less and vim need it — matching this handler's rule of
+                # claiming as few keys as possible.
+                self.terminal.scroll_page(-1 if event.keysym == "pageup" else 1)
             else:
                 self.terminal.send(key_to_bytes(event))
 

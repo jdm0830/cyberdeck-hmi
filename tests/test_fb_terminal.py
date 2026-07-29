@@ -10,7 +10,7 @@ import pytest
 from src.fb import layout, terminal
 from src.fb.colors import resolve_color
 from src.fb.compositor import Compositor
-from src.fb.input import Back, TouchTap
+from src.fb.input import Back, Key, Nav, Scroll, Select, TouchTap
 from src.fb.runtime import Runtime
 from src.fb.terminal import (
     PtySession,
@@ -284,3 +284,146 @@ def test_esc_closes_terminal(runtime: Runtime) -> None:
     runtime.handle(Back())
     assert runtime.terminal is None
     assert runtime.screen.id == "host"
+
+
+# --- scrollback (B2) ----------------------------------------------------------
+
+
+def _fill_history(tc: TerminalController, lines: int = 40) -> None:
+    """Push *lines* numbered rows through the emulator without a real PTY."""
+    for i in range(1, lines + 1):
+        tc.stream.feed(f"L{i}\r\n".encode())
+
+
+def _open_offline(tc: TerminalController, cols: int = 20, rows: int = 6) -> None:
+    """Build just enough controller state to exercise scrolling, no child."""
+    tc.cols, tc.rows = cols, rows
+    tc.open("true", title="scroll")
+    tc.session.close()
+    tc.session = None
+
+
+def test_scrollback_walks_history_and_returns_live() -> None:
+    tc = TerminalController(Compositor(FakeFB()))
+    _open_offline(tc)
+    _fill_history(tc)
+    assert not tc.scrolled, "fresh output should leave the view at the live tail"
+    live_top = tc.screen.display[0]
+
+    assert tc.scroll(-1) is True
+    assert tc.scrolled and tc.scroll_offset == 1
+    assert tc.screen.display[0] != live_top  # the view actually moved
+
+    assert tc.scroll(-3) is True
+    assert tc.scroll_offset == 4
+
+    assert tc.to_live() is True
+    assert not tc.scrolled and tc.scroll_offset == 0
+    assert tc.screen.display[0] == live_top
+    tc.close()
+
+
+def test_scroll_reports_false_at_either_end() -> None:
+    """A blocked nudge must not claim it moved — the runtime repaints on True."""
+    tc = TerminalController(Compositor(FakeFB()))
+    _open_offline(tc)
+    _fill_history(tc)
+    assert tc.scroll(1) is False  # already live, cannot go newer
+    assert tc.to_live() is False  # already live, nothing to do
+    for _ in range(500):  # walk to the very top
+        if not tc.scroll(-1):
+            break
+    else:
+        pytest.fail("never reached the top of history")
+    assert tc.scroll(-1) is False  # pinned at the oldest line
+    tc.close()
+
+
+def test_new_output_snaps_back_to_live_and_clears_indicator() -> None:
+    """pyte snaps the view to the tail on new output; the hint must follow."""
+    tc = TerminalController(Compositor(FakeFB()))
+    _open_offline(tc)
+    _fill_history(tc)
+    tc.scroll(-5)
+    assert tc.scrolled
+    hint = next(r for r in tc.frame.regions if r.id == "thint")
+    assert "▲" in hint.text["value"]
+
+    tc.stream.feed(b"AFTER\r\n")
+    assert not tc.scrolled
+    tc._set_hint(tc._scroll_hint())
+    assert "▲" not in hint.text["value"]
+    tc.close()
+
+
+def test_no_cursor_is_painted_while_scrolled() -> None:
+    """The cursor's coords belong to the live tail, so it must not sit on history."""
+    tc = TerminalController(Compositor(FakeFB()))
+    _open_offline(tc)
+    _fill_history(tc)
+    painted: list[int | None] = []
+    tc.renderer.paint_row = lambda screen, y, cursor_col=None: (  # type: ignore[method-assign]
+        painted.append(cursor_col),
+        terminal.TerminalRenderer.row_box(tc.renderer, y),
+    )[1]
+    tc.scroll(-3)
+    assert painted and all(c is None for c in painted)
+    tc.close()
+
+
+def test_scroll_page_moves_about_a_screen() -> None:
+    tc = TerminalController(Compositor(FakeFB()))
+    _open_offline(tc, rows=6)
+    _fill_history(tc)
+    assert tc.scroll_page(-1) is True
+    assert tc.scroll_offset == 5  # rows - 1, so one line of context carries over
+    tc.close()
+
+
+def _terminal_with_history(rt: Runtime, lines: int = 40) -> None:
+    _run_tool(rt, "run:net:sleeper")
+    assert rt.terminal is not None
+    for i in range(1, lines + 1):
+        rt.terminal.stream.feed(f"L{i}\r\n".encode())
+
+
+def test_runtime_nav_and_encoder_scroll_the_terminal(runtime: Runtime) -> None:
+    """Nav/Scroll were accepted but did nothing before B2 — the inert surface."""
+    _terminal_with_history(runtime)
+    term = runtime.terminal
+    runtime.handle(Nav("up"))
+    assert term.scroll_offset == 1
+    runtime.handle(Scroll(2))  # encoder back in time
+    assert term.scroll_offset == 3
+    runtime.handle(Nav("down"))
+    assert term.scroll_offset == 2
+    runtime.handle(Select())  # jump to live
+    assert term.scroll_offset == 0
+    term.close()
+
+
+def test_runtime_left_right_page_the_terminal(runtime: Runtime) -> None:
+    _terminal_with_history(runtime)
+    term = runtime.terminal
+    runtime.handle(Nav("left"))
+    assert term.scroll_offset == term.rows - 1
+    runtime.handle(Nav("right"))
+    assert term.scroll_offset == 0
+    term.close()
+
+
+def test_bare_pageup_goes_to_the_child_shift_pageup_scrolls(runtime: Runtime) -> None:
+    """less/vim need bare PageUp; Shift+PageUp is the scrollback convention."""
+    _terminal_with_history(runtime)
+    term = runtime.terminal
+    sent: list[bytes] = []
+    term.send = sent.append  # type: ignore[method-assign]
+
+    runtime.handle(Key("pageup", ""))
+    assert term.scroll_offset == 0, "bare PageUp must not scroll the HMI"
+    assert sent == [b"\x1b[5~"], "bare PageUp must reach the child"
+
+    runtime.handle(Key("pageup", "", shift=True))
+    assert term.scroll_offset == term.rows - 1
+    assert len(sent) == 1, "Shift+PageUp is claimed by the HMI"
+    term.close()

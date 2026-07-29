@@ -25,7 +25,7 @@ from the boot path (Textual kept present-but-disabled as documented fallback).
 | **Boot splash** (rain over startup) | ✅ built (`screensaver.play_boot_splash`), skippable, `prefs.boot_splash` |
 | **Touch calibration** (`fb_touch_calibrate.py`) | ✅ built + calibrated on glass |
 | **Input — host intent library** (A1: touch/controller/keyboard/pointer → intents) | ✅ built + tested (`src/fb/input.py`); keyboard→PTY (B1) wired |
-| **Input — daemon + firmware** (A2/A3: serial protocol v2, uinput kbd+mouse) | ✅ code done in `a7s-cyberdeck/input/` (uncommitted); **deploy pending** (laptop flash + daemon swap, jointly) |
+| **Input — daemon + firmware** (A2/A3: serial protocol v2, uinput kbd+mouse) | ✅ **deployed and working on glass (2026-07-28)** — RP2040 flashed with v2, daemon swapped, both uinput devices enumerate. Encoder is on **GP12/GP13**, not GP9/GP10 as the schematic said; joystick axes needed `JOY_SWAP_XY` + `JOY_INVERT_Y`. |
 | **Deck actions** (C: power exec, net modes, soft-keys) | ✅ wired behind confirms (`deck_actions.py`) |
 | **Bluetooth page** (H: scan/pair/connect, status-bar rune) | ✅ paired + connected a BT keyboard on glass |
 | **Settings sub-screens** (all 8 + live edits) | ✅ built (`src/fb/settings_panels.py`); **on-glass pass pending** |
@@ -82,7 +82,14 @@ so the two UIs can't disagree.
   controller's B, or soft-key 0). A literal ESC for vim/less/htop is `Ctrl+[`,
   which the existing control-combo path already renders as `0x1b`; the bottom bar
   advertises both (`terminal.KEY_HINT`). Modified Esc still passes through.
-- **B2. Scrollback**: `pyte.HistoryScreen` + `Nav`/`Scroll` to move through it. ⛔
+- **B2. Scrollback**: ✅ `pyte.HistoryScreen` (1000 lines) behind `Nav`/`Scroll`/`Select`.
+  `ratio=1/rows` makes one `prev_page` move exactly ONE line, so the encoder gets
+  line granularity and pages are built from it. Up/down step, left/right page,
+  Select jumps to live, `Shift+PageUp/Down` from a keyboard (bare PageUp stays
+  with the child — less/vim need it). The cursor is not painted over history, and
+  the `-N ▲` hint clears when pyte snaps back to live on new output.
+  **Caveat:** pyte snaps the view to the tail whenever output arrives, so you
+  cannot hold position while a tool is actively printing.
 - **B3. On-screen keyboard**: ✅ `src/fb/editline.py` — a full line editor with a
   three-layer keyboard (all of printable ASCII, enforced by a test). It is built
   as an ordinary *screen*, not a special input mode: keys are regions carrying
@@ -205,8 +212,7 @@ E (cutover) ── LAST; needs A1+B1, C*, and a green on-glass pass
 ```
 
 ## Immediate next actions (this repo, deck-independent)
-1. **B2 scrollback** — the last piece of Track B, and now the only inert
-   surface left in the HMI.
+1. ~~**B2 scrollback**~~ — ✅ done 2026-07-28.
 2. **On-glass pass** for settings + screensaver + BG jobs, the editor, the boot
    splash and the new CONTROLS toggles, then **E**.
 
