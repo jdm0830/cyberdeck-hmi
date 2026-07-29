@@ -151,6 +151,8 @@ BINARY_ALIASES: dict[str, tuple[str, ...]] = {
     "bat": ("batcat",),
     # python3-ipython installs the versioned name only.
     "ipython": ("ipython3",),
+    # On PyPI the hash-identifier project is published as "hash-id".
+    "hash-identifier": ("hash-id",),
 }
 
 
@@ -168,7 +170,8 @@ def resolve_binary(binary: str) -> str | None:
 class Install:
     """How to install a tool.
 
-    kind: ``apt`` | ``pipx`` | ``npm`` | ``go`` | ``binary`` | ``manual``.
+    kind: ``apt`` | ``pipx`` | ``npm`` | ``go`` | ``binary`` | ``gem`` |
+          ``script`` | ``git`` | ``manual``.
           ``binary`` = an upstream prebuilt release fetched by
           ``a7s-cyberdeck/deploy/install-binaries.sh`` (version pinned there).
     spec: apt package / pip name or ``git+url`` / npm package / go module path.
@@ -194,12 +197,6 @@ MANUAL_INSTALL: dict[str, str] = {
     "msfconsole": "Kali-only - not in Debian",
     "msfvenom": "Kali-only - not in Debian",
     "beef-xss": "Kali-only - not in Debian",
-    "wpscan": "Kali-only - not in Debian",
-    "responder": "Kali-only - not in Debian",
-    "enum4linux": "Kali-only - not in Debian",
-    "searchsploit": "Kali-only - not in Debian",
-    "ropper": "Kali-only - not in Debian",
-    "hash-identifier": "Kali-only - not in Debian",
     "setoolkit": "Kali-only - not in Debian",
     "kismet": "unsatisfiable dependencies on arm64",
     "theHarvester": "needs Kali's Python stack - install in a venv",
@@ -224,6 +221,13 @@ TOOL_INSTALL: dict[str, Install] = {
     # the Kali pin deliberately refuses to pull those over Debian's.
     "theHarvester": Install("manual", "needs Kali's Python stack - install in a venv"),
     "dnsrecon": Install("pipx", "dnsrecon"),
+    # Re-homed off Kali onto upstream sources by
+    # a7s-cyberdeck/deploy/install-binaries.sh. Two are newer than Kali shipped.
+    "ropper": Install("pipx", "ropper"),
+    "hash-identifier": Install("pipx", "hash-id"),
+    "wpscan": Install("gem", "wpscan"),
+    "enum4linux": Install("script", "enum4linux.pl from CiscoCXSecurity"),
+    "searchsploit": Install("git", "gitlab.com/exploit-database/exploitdb"),
     # The sqlmap git tree has no setup.py/pyproject.toml, so pipx cannot install
     # it at all; it is a script tree. Debian packages it properly.
     "sqlmap": Install("apt", "sqlmap"),

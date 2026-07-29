@@ -336,3 +336,39 @@ class TestBinaryAliases:
         assert tc.resolve_binary("bat") == "batcat"
         assert tc.resolve_binary("ipython") == "ipython3"
         assert tc.resolve_binary("definitely_not_a_tool_xyz") is None
+
+
+class TestNoKaliDependency:
+    """The deck runs Debian only; nothing may assume a Kali repository."""
+
+    def test_rehomed_tools_have_real_install_paths(self):
+        from src.services.tool_catalog import install_for
+
+        # These came from Kali until the repo was removed. Each now has an
+        # upstream path, so none of them should be marked unavailable.
+        for binary, kind in (
+            ("ropper", "pipx"),
+            ("hash-identifier", "pipx"),
+            ("wpscan", "gem"),
+            ("enum4linux", "script"),
+            ("searchsploit", "git"),
+        ):
+            got = install_for(binary)
+            assert got.kind == kind, f"{binary}: expected {kind}, got {got.kind}"
+            assert got.kind != "manual"
+
+    def test_hash_identifier_resolves_via_its_pypi_name(self, monkeypatch):
+        """PyPI publishes hash-identifier as "hash-id"; the binary follows."""
+        import src.services.tool_catalog as tc
+
+        monkeypatch.setattr("shutil.which", lambda n, *a, **k: "/x" if n == "hash-id" else None)
+        assert tc.resolve_binary("hash-identifier") == "hash-id"
+
+    def test_genuinely_kali_only_tools_say_so(self):
+        from src.services.tool_catalog import install_for
+
+        # No clean upstream path found; the panel must state that rather than
+        # offer an install that cannot succeed.
+        for binary in ("msfconsole", "beef-xss", "setoolkit"):
+            assert install_for(binary).kind == "manual"
+            assert "Kali-only" in install_for(binary).spec
