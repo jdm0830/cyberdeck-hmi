@@ -306,3 +306,21 @@ class TestManualInstalls:
         assert "metasploit" not in script.lower()
         assert "nmap" in script  # the rest of the batch still installs
         assert "no automated install" in script  # and it says why
+
+
+class TestBinaryAliases:
+    def test_debian_renamed_binaries_resolve_via_alias(self, monkeypatch):
+        """An installed-but-renamed tool must not read as missing.
+
+        Otherwise the HMI badges it ·get, offers a package that is already
+        there, and then fails to launch it.
+        """
+        import src.services.tool_catalog as tc
+
+        present = {"batcat", "ipython3"}
+        monkeypatch.setattr(tc, "which", lambda n: f"/usr/bin/{n}" if n in present else None, raising=False)
+        monkeypatch.setattr("shutil.which", lambda n, *a, **k: f"/usr/bin/{n}" if n in present else None)
+
+        assert tc.resolve_binary("bat") == "batcat"
+        assert tc.resolve_binary("ipython") == "ipython3"
+        assert tc.resolve_binary("definitely_not_a_tool_xyz") is None

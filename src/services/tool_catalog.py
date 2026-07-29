@@ -149,6 +149,8 @@ def package_for(binary: str) -> str:
 BINARY_ALIASES: dict[str, tuple[str, ...]] = {
     # Debian ships bat as batcat — the name `bat` collides with bacula-console.
     "bat": ("batcat",),
+    # python3-ipython installs the versioned name only.
+    "ipython": ("ipython3",),
 }
 
 
