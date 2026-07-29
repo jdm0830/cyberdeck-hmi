@@ -184,14 +184,25 @@ class Install:
 # Tools with no sane automated install on this deck. They are NOT offered as a
 # one-tap install — the UI shows the reason instead of failing halfway through.
 # Keep this list short and justified; it is an admission, not a dumping ground.
+# The deck runs Debian only — no Kali repository. It was trialled and removed:
+# it supplied seven tools, and its kali-defaults package registers dpkg
+# diversions (openssl.cnf, smb.conf, EXTERNALLY-MANAGED, /etc/skel/.bashrc) that
+# dangle when its own install fails, which cascaded into nine half-configured
+# packages. A second rolling package source is a poor trade on a device that has
+# to boot reliably. So these are Kali-only and stay unavailable by choice.
 MANUAL_INSTALL: dict[str, str] = {
-    # Ruby app with a very large dependency tree; not in Debian, and a source
-    # build does not fit a 6.8 GB card with ~2.6 GB free. Install deliberately,
-    # not from a tool tile.
-    "msfconsole": "not packaged for Debian - install separately",
-    "msfvenom": "not packaged for Debian - install separately",
-    # Ruby + node, same story.
-    "beef-xss": "not packaged for Debian - install separately",
+    "msfconsole": "Kali-only - not in Debian",
+    "msfvenom": "Kali-only - not in Debian",
+    "beef-xss": "Kali-only - not in Debian",
+    "wpscan": "Kali-only - not in Debian",
+    "responder": "Kali-only - not in Debian",
+    "enum4linux": "Kali-only - not in Debian",
+    "searchsploit": "Kali-only - not in Debian",
+    "ropper": "Kali-only - not in Debian",
+    "hash-identifier": "Kali-only - not in Debian",
+    "setoolkit": "Kali-only - not in Debian",
+    "kismet": "unsatisfiable dependencies on arm64",
+    "theHarvester": "needs Kali's Python stack - install in a venv",
 }
 
 

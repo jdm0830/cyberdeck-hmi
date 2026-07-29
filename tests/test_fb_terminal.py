@@ -454,7 +454,11 @@ def test_manual_tool_is_not_offered_for_install() -> None:
     btn = next(r for r in scr["regions"] if r["id"] == "btn-run")
     status = next(r for r in scr["regions"] if r["id"] == "status")
     assert not btn["touch"]["action"].startswith("get:")
-    assert "install separately" in status["text"]["value"]
+    # The panel must state WHY rather than offer an install that cannot succeed.
+    # Wording is not the contract; showing the recorded reason is.
+    from src.services.tool_catalog import MANUAL_INSTALL
+
+    assert status["text"]["value"] in MANUAL_INSTALL.values()
 
 
 def test_category_grid_badges_missing_tools() -> None:
