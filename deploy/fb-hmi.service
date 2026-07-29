@@ -3,7 +3,15 @@ Description=CyberDeck fb HMI (direct /dev/fb0 compositor)
 Documentation=file:///opt/cyberdeck-tui/docs/fb-roadmap.md
 # The HMI owns /dev/fb0 and the evdev devices directly — it needs no tty, so
 # none of the getty/tty1 plumbing the Textual unit needs for fbterm applies.
-After=systemd-user-sessions.service
+# basic.target is the correct floor: mounts, sysctl and modules are ready, which
+# is all the compositor needs before it opens /dev/fb0 and the evdev nodes.
+#
+# NOT systemd-user-sessions.service (used until 2026-07-28): that pulls in
+# network.target -> NetworkManager -> dbus, which delayed the HMI to @37.5s of
+# userspace on the deck. The panel is the boot console, so those 37 seconds were
+# spent scrolling boot text where the splash should have been. The HMI needs no
+# tty, no login session and no network.
+After=basic.target
 # Buttons/joystick arrive as uinput events from the RP2040 link. Want it, but do
 # NOT order after multi-user.target through it: deck-input.service is itself
 # WantedBy=multi-user.target, and an After= chain back to that target is an
@@ -20,6 +28,14 @@ Conflicts=cyberdeck-tui.service
 [Service]
 Type=simple
 WorkingDirectory=/opt/cyberdeck-tui
+# Time-to-first-paint is dominated by cold page-cache I/O, not by our code:
+# importing the runtime costs ~0.4s warm but ~31s during boot, because numpy,
+# PIL, pydantic and the venv are read off storage while bootdiag, netconsole,
+# udisks2 and dbus are saturating it. Nothing on this device is more
+# latency-critical than putting something on the panel, so take I/O priority.
+Nice=-5
+IOSchedulingClass=best-effort
+IOSchedulingPriority=0
 # Two things must happen before we paint, and either alone still hangs on this
 # bit-banged (spi-gpio) fbtft panel:
 #   1. Unbind the kernel console (fbcon) from the fb so it doesn't co-drive the

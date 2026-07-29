@@ -42,6 +42,7 @@ from typing import TYPE_CHECKING, Any
 
 from src.fb import layout
 from src.fb.bindings import Provider, binding_keys, render_template
+from src.fb.canvas import start_numpy_preload
 from src.fb.colors import ColorStore, resolve_color
 from src.fb.compositor import Compositor
 from src.fb.input import (
@@ -1311,6 +1312,11 @@ def main(argv: list[str] | None = None) -> None:
     logger.info(
         "fb %dx%d, touch=%s buttons=%s", fb.width, fb.height, reader.has_touch, reader.has_buttons
     )
+    # Pull numpy in behind the UI rather than ahead of it. Canvas packs RGB565 in
+    # pure Python until this lands (~31 fps on the deck, faster than the panel),
+    # so nothing waits on a ~0.8s cold import that boot I/O contention inflates
+    # roughly 17x. See src/fb/canvas.py.
+    start_numpy_preload()
     from src.fb.bluetooth_panel import bt_action, bt_pair_command
     from src.fb.catalog import category_screen, tool_command, tool_screen
     from src.fb.deck_actions import net_exec, power_exec
