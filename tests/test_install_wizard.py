@@ -226,8 +226,14 @@ class TestInstallMethods:
     def test_install_for_prefers_pipx_and_go(self):
         from src.services.tool_catalog import install_for
 
-        assert install_for("wfuzz").kind == "pipx"
-        assert install_for("sqlmap").spec.startswith("git+")  # latest from git
+        assert install_for("mitmproxy").kind == "pipx"
+        # wfuzz is apt, not pipx: pipx builds pycurl from source and the C
+        # compile fails on the deck even with libcurl headers installed.
+        assert install_for("wfuzz").kind == "apt"
+        # sqlmap is apt: its git tree has no setup.py/pyproject.toml, so pipx
+        # cannot install it at all.
+        assert install_for("sqlmap").kind == "apt"
+        assert install_for("commix").spec.startswith("git+")  # latest from git
         ffuf = install_for("ffuf")
         assert ffuf.kind == "go" and ffuf.bin == "ffuf"
         # No special method -> apt fallback with the mapped package.
@@ -239,12 +245,12 @@ class TestInstallMethods:
         from src.services.tool_catalog import build_install_script, install_for
 
         script = build_install_script(
-            [install_for(b) for b in ["nmap", "ifconfig", "wfuzz", "ffuf"]]
+            [install_for(b) for b in ["nmap", "ifconfig", "mitmproxy", "ffuf"]]
         )
         # apt batched on one line
         assert "apt-get install -y ifconfig nmap" in script or "net-tools nmap" in script
         # pipx + bootstrap
-        assert "command -v pipx" in script and "pipx install wfuzz" in script
+        assert "command -v pipx" in script and "pipx install mitmproxy" in script
         # go + symlink onto PATH
         assert "command -v go" in script
         assert "go install github.com/ffuf/ffuf/v2@latest" in script

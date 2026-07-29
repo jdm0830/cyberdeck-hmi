@@ -199,13 +199,21 @@ MANUAL_INSTALL: dict[str, str] = {
 # git. Anything NOT listed here falls back to apt (TOOL_PACKAGES).
 TOOL_INSTALL: dict[str, Install] = {
     # Python (pipx — isolated, on PATH, easy to upgrade)
-    "wfuzz": Install("pipx", "wfuzz"),
+    # wfuzz is packaged; via pipx it tries to build pycurl from source and fails
+    # on the C compile even with libcurl headers present.
+    "wfuzz": Install("apt", "wfuzz"),
     "wapiti": Install("pipx", "wapiti3"),
     "mitmproxy": Install("pipx", "mitmproxy"),
     "hashid": Install("pipx", "hashid"),
-    "theHarvester": Install("pipx", "theHarvester"),
+    # NOT pipx: "theHarvester" on PyPI is a squatted placeholder at 0.0.1 with no
+    # console script. Kali packages the real 4.x, but it needs a newer Python
+    # stack (aiodns>=4, aiohttp>=3.13, bs4>=4.14) than Debian trixie ships, and
+    # the Kali pin deliberately refuses to pull those over Debian's.
+    "theHarvester": Install("manual", "needs Kali's Python stack - install in a venv"),
     "dnsrecon": Install("pipx", "dnsrecon"),
-    "sqlmap": Install("pipx", "git+https://github.com/sqlmapproject/sqlmap"),
+    # The sqlmap git tree has no setup.py/pyproject.toml, so pipx cannot install
+    # it at all; it is a script tree. Debian packages it properly.
+    "sqlmap": Install("apt", "sqlmap"),
     "commix": Install("pipx", "git+https://github.com/commixproject/commix"),
     # Go (go install @latest = build current git tip, then symlink onto PATH)
     "ffuf": Install("go", "github.com/ffuf/ffuf/v2", "ffuf"),
