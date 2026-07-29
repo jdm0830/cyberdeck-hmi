@@ -36,6 +36,11 @@ WorkingDirectory=/opt/cyberdeck-tui
 Nice=-5
 IOSchedulingClass=best-effort
 IOSchedulingPriority=0
+# Debian installs games under /usr/games, which is NOT on systemd's default PATH.
+# Without it the toolkit's games are invisible to shutil.which, so the HMI badges
+# nine installed tools as "·get", offers to install what is already there, and
+# then fails to launch them. Detection and execution both read this PATH.
+Environment=PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games
 # Two things must happen before we paint, and either alone still hangs on this
 # bit-banged (spi-gpio) fbtft panel:
 #   1. Unbind the kernel console (fbcon) from the fb so it doesn't co-drive the

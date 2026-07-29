@@ -32,6 +32,23 @@ def category_ids() -> list[str]:
     return list(_categories())
 
 
+def _tool_present(exec_: str) -> bool:
+    """Is this tool runnable here, allowing for distro binary renames?
+
+    ``is_command_available`` checks the literal name in the exec string. Debian
+    renames some binaries on install (bat -> batcat), so the literal check calls
+    an installed tool missing — which badges it "·get" and offers a package that
+    is already present.
+    """
+    from src.services.tool_catalog import resolve_binary
+    from src.utils.paths import extract_executable, is_command_available
+
+    if is_command_available(exec_):
+        return True
+    binary = (extract_executable(exec_) or "").split("/")[-1]
+    return bool(binary) and resolve_binary(binary) is not None
+
+
 def category_screen(cat_id: str) -> dict[str, Any]:
     """A screen dict for *cat_id*'s tools — nav chrome + a paginated grid.
 
@@ -55,12 +72,10 @@ def category_screen(cat_id: str) -> dict[str, Any]:
     # Badge tools that are not on PATH with "·get", the same marker the Textual
     # MenuGrid used — a missing tool stays tappable (drilling in offers the
     # install), it just says so up front instead of failing in the PTY.
-    from src.utils.paths import is_command_available
-
     items = []
     for tool in cat.items or []:
         label = str(tool.label)
-        if not is_command_available(getattr(tool, "exec", "") or ""):
+        if not _tool_present(getattr(tool, "exec", "") or ""):
             label = f"{label} ·get"
         items.append({"id": tool.id, "label": label, "action": f"tool:{cat_id}:{tool.id}"})
     return {
@@ -126,7 +141,6 @@ def tool_screen(cat_id: str, tool_id: str) -> dict[str, Any]:
     and PATH.
     """
     from src.fb import layout
-    from src.utils.paths import is_command_available
 
     tool = _find_tool(cat_id, tool_id)
     if tool is None:
@@ -148,7 +162,7 @@ def tool_screen(cat_id: str, tool_id: str) -> dict[str, Any]:
 
     raw_exec = getattr(tool, "exec", "") or ""
     command = _clean_command(raw_exec)
-    installed = is_command_available(raw_exec)
+    installed = _tool_present(raw_exec)
     binary = (extract_executable(raw_exec) or "").split("/")[-1]
     install = install_for(binary) if binary else None
     manual = install is not None and install.kind == "manual"

@@ -143,6 +143,25 @@ def package_for(binary: str) -> str:
     return TOOL_PACKAGES.get(binary, binary)
 
 
+# Distros that rename a binary on install. Without this the tool is installed but
+# invisible: the badge says "·get", the install flow offers a package that is
+# already there, and running it fails with "command not found".
+BINARY_ALIASES: dict[str, tuple[str, ...]] = {
+    # Debian ships bat as batcat — the name `bat` collides with bacula-console.
+    "bat": ("batcat",),
+}
+
+
+def resolve_binary(binary: str) -> str | None:
+    """The name actually present on PATH for *binary* (itself or an alias)."""
+    from shutil import which
+
+    for candidate in (binary, *BINARY_ALIASES.get(binary, ())):
+        if which(candidate):
+            return candidate
+    return None
+
+
 @dataclass(frozen=True)
 class Install:
     """How to install a tool.
