@@ -11,7 +11,7 @@ RP2040-Zero (A1), **inputs only**, analog joystick:
 
 - 8 buttons: on-shield **BTN1–4** (GP2–5), off-board **BTN5/6** (GP6/7),
   **JOY_SW** (GP8, joystick click), **ENC_SW** (GP11, encoder click)
-- **Encoder** rotation: ENC_A/ENC_B (GP9/10)
+- **Encoder** rotation: ENC_A/ENC_B (GP12/GP13)
 - **Joystick**: analog thumbstick, **JOY_X/JOY_Y** on ADC GP26/27
 
 ## The one fact that drives everything: it's UART, not USB
