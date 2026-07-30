@@ -27,13 +27,6 @@ tools:
     icon: tetromino
     icon_color: "#ff7de0"
     about: 'A deliberately evil Tetris clone.'
-  - id: nsnake
-    label: 'nsnake'
-    exec: 'nsnake'
-    mode: interactive
-    icon: snake
-    icon_color: "#5effc2"
-    about: 'Snake for the terminal.'
   - id: g2048
     label: '2048'
     exec: '2048'
@@ -48,13 +41,6 @@ tools:
     icon: buggy
     icon_color: "#aab4ff"
     about: 'Drive a buggy across the moon''s craters.'
-  - id: pacman4console
-    label: 'pacman4console'
-    exec: 'pacman4console'
-    mode: interactive
-    icon: pac-wedge
-    icon_color: "#ffe97d"
-    about: 'Pac-Man for the console.'
   - id: greed
     label: 'greed'
     exec: 'greed'

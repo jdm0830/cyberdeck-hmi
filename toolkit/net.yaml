@@ -71,12 +71,12 @@ tools:
     about: 'Map the hops between here and a destination.'
   - id: nethogs
     label: 'nethogs (live)'
-    exec: 'nethogs'
+    exec: 'nethogs -t'
     mode: interactive
     root: true
     icon: gauge-needle
     icon_color: "#52ecc9"
-    about: 'Live per-process network bandwidth monitor.'
+    about: 'Live per-process bandwidth, text mode (fits the small screen).'
   - id: iftop
     label: 'iftop (live)'
     exec: 'iftop'
@@ -85,14 +85,6 @@ tools:
     icon: dual-bars
     icon_color: "#7dffe8"
     about: 'Live per-connection bandwidth display.'
-  - id: iptraf
-    label: 'iptraf-ng (live)'
-    exec: 'iptraf-ng'
-    mode: interactive
-    root: true
-    icon: graph-plot
-    icon_color: "#17b899"
-    about: 'Interactive IP traffic statistics monitor.'
   - id: ncat
     label: 'ncat (listen)'
     exec: 'ncat -lvnp 4444'

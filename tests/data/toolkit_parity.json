@@ -2,7 +2,7 @@
   {
     "id": "recon",
     "label": "Recon",
-    "icon": "🔍",
+    "icon": "crosshair",
     "tools": [
       {
         "id": "recon-nmap",
@@ -75,7 +75,7 @@
   {
     "id": "dns",
     "label": "DNS",
-    "icon": "🌐",
+    "icon": "globe-pin",
     "tools": [
       {
         "id": "dns-dig",
@@ -130,7 +130,7 @@
   {
     "id": "net",
     "label": "Net Tools",
-    "icon": "🧰",
+    "icon": "toolbox",
     "tools": [
       {
         "id": "net-ip",
@@ -189,19 +189,13 @@
       {
         "id": "net-nethogs",
         "label": "nethogs (live)",
-        "exec": "sudo nethogs",
+        "exec": "sudo nethogs -t",
         "terminal": true
       },
       {
         "id": "net-iftop",
         "label": "iftop (live)",
         "exec": "sudo iftop",
-        "terminal": true
-      },
-      {
-        "id": "net-iptraf",
-        "label": "iptraf-ng (live)",
-        "exec": "sudo iptraf-ng",
         "terminal": true
       },
       {
@@ -215,7 +209,7 @@
   {
     "id": "web",
     "label": "Web",
-    "icon": "🕸",
+    "icon": "shield-scan",
     "tools": [
       {
         "id": "web-nikto",
@@ -282,7 +276,7 @@
   {
     "id": "passwords",
     "label": "Passwords",
-    "icon": "🔑",
+    "icon": "key",
     "tools": [
       {
         "id": "passwords-hydra",
@@ -337,7 +331,7 @@
   {
     "id": "wifi",
     "label": "Wi-Fi / Wireless",
-    "icon": "📶",
+    "icon": "wifi",
     "tools": [
       {
         "id": "wifi-nmtui",
@@ -398,7 +392,7 @@
   {
     "id": "sniff",
     "label": "Sniff / Spoof",
-    "icon": "📡",
+    "icon": "shark-fin",
     "tools": [
       {
         "id": "sniff-tcpdump",
@@ -447,7 +441,7 @@
   {
     "id": "pentest",
     "label": "Exploitation",
-    "icon": "💥",
+    "icon": "burst",
     "tools": [
       {
         "id": "pentest-searchsploit",
@@ -460,7 +454,7 @@
   {
     "id": "forensics",
     "label": "Forensics",
-    "icon": "🔬",
+    "icon": "microscope",
     "tools": [
       {
         "id": "forensics-binwalk",
@@ -493,12 +487,6 @@
         "terminal": false
       },
       {
-        "id": "forensics-testdisk",
-        "label": "testdisk",
-        "exec": "sudo testdisk",
-        "terminal": true
-      },
-      {
         "id": "forensics-ddrescue",
         "label": "ddrescue (ref)",
         "exec": "bash -c \"ddrescue --help 2>&1 | head -n 25\"",
@@ -509,7 +497,7 @@
   {
     "id": "reversing",
     "label": "Reversing",
-    "icon": "🧩",
+    "icon": "hex-cube",
     "tools": [
       {
         "id": "reversing-radare2",
@@ -552,7 +540,7 @@
   {
     "id": "bt",
     "label": "Bluetooth",
-    "icon": "🔵",
+    "icon": "bluetooth",
     "tools": [
       {
         "id": "bt-btctl",
@@ -595,7 +583,7 @@
   {
     "id": "radio",
     "label": "Radio / SDR",
-    "icon": "📡",
+    "icon": "radio-tower",
     "tools": [
       {
         "id": "radio-rtl433",
@@ -626,18 +614,12 @@
   {
     "id": "system",
     "label": "System",
-    "icon": "🖥",
+    "icon": "monitor",
     "tools": [
       {
         "id": "system-htop",
         "label": "htop",
         "exec": "htop",
-        "terminal": true
-      },
-      {
-        "id": "system-btop",
-        "label": "btop",
-        "exec": "btop",
         "terminal": true
       },
       {
@@ -681,7 +663,7 @@
   {
     "id": "hw",
     "label": "Hardware",
-    "icon": "🔧",
+    "icon": "chip-with-pins",
     "tools": [
       {
         "id": "hw-picocom",
@@ -760,7 +742,7 @@
   {
     "id": "files",
     "label": "Files",
-    "icon": "📁",
+    "icon": "folder",
     "tools": [
       {
         "id": "files-ranger",
@@ -778,12 +760,6 @@
         "id": "files-mc",
         "label": "Midnight Commander",
         "exec": "mc",
-        "terminal": true
-      },
-      {
-        "id": "files-ncdu",
-        "label": "ncdu (disk usage)",
-        "exec": "ncdu",
         "terminal": true
       },
       {
@@ -815,14 +791,8 @@
   {
     "id": "gps",
     "label": "GPS",
-    "icon": "🛰",
+    "icon": "satellite",
     "tools": [
-      {
-        "id": "gps-cgps",
-        "label": "cgps (client)",
-        "exec": "cgps",
-        "terminal": true
-      },
       {
         "id": "gps-gpsmon",
         "label": "gpsmon (monitor)",
@@ -846,7 +816,7 @@
   {
     "id": "apps",
     "label": "Apps & Editors",
-    "icon": "📝",
+    "icon": "pencil",
     "tools": [
       {
         "id": "apps-vim",
@@ -919,7 +889,7 @@
   {
     "id": "games",
     "label": "Games",
-    "icon": "🎮",
+    "icon": "gamepad",
     "tools": [
       {
         "id": "games-nethack",
@@ -940,12 +910,6 @@
         "terminal": true
       },
       {
-        "id": "games-nsnake",
-        "label": "nsnake",
-        "exec": "nsnake",
-        "terminal": true
-      },
-      {
         "id": "games-g2048",
         "label": "2048",
         "exec": "2048",
@@ -955,12 +919,6 @@
         "id": "games-moonbuggy",
         "label": "moon-buggy",
         "exec": "moon-buggy",
-        "terminal": true
-      },
-      {
-        "id": "games-pacman4console",
-        "label": "pacman4console",
-        "exec": "pacman4console",
         "terminal": true
       },
       {
@@ -992,7 +950,7 @@
   {
     "id": "qr",
     "label": "QR & Encode",
-    "icon": "🔳",
+    "icon": "qr-grid",
     "tools": [
       {
         "id": "qr-qrencode",
@@ -1029,7 +987,7 @@
   {
     "id": "wordlists",
     "label": "Wordlists",
-    "icon": "📚",
+    "icon": "book",
     "tools": [
       {
         "id": "wordlists-rockyou",

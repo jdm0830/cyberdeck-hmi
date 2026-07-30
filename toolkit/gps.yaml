@@ -6,13 +6,6 @@ icon: satellite
 hue: "#57e0ff"
 order: 160
 tools:
-  - id: cgps
-    label: 'cgps (client)'
-    exec: 'cgps'
-    mode: interactive
-    icon: crosshair-fix
-    icon_color: "#57e0ff"
-    about: 'Curses GPS client showing a live position fix.'
   - id: gpsmon
     label: 'gpsmon (monitor)'
     exec: 'gpsmon'

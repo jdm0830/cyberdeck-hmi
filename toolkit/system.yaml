@@ -13,13 +13,6 @@ tools:
     icon: bars-rising
     icon_color: "#6cc0ff"
     about: 'Interactive process and resource viewer.'
-  - id: btop
-    label: 'btop'
-    exec: 'btop'
-    mode: interactive
-    icon: gauge
-    icon_color: "#4fb3ff"
-    about: 'Modern resource monitor with graphs.'
   - id: iotop
     label: 'iotop'
     exec: 'iotop'

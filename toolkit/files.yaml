@@ -27,13 +27,6 @@ tools:
     icon: panes-two
     icon_color: "#ffd166"
     about: 'Midnight Commander two-pane file manager.'
-  - id: ncdu
-    label: 'ncdu (disk usage)'
-    exec: 'ncdu'
-    mode: interactive
-    icon: pie-slice
-    icon_color: "#ffd166"
-    about: 'Interactive disk-usage explorer.'
   - id: bat
     label: 'bat (ref)'
     exec: 'bat --help 2>&1 | head -n 25'
