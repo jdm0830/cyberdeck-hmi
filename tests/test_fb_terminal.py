@@ -446,19 +446,27 @@ def test_missing_tool_offers_install_not_run() -> None:
         assert action.startswith("run:"), "installed tool still edits+runs"
 
 
-def test_manual_tool_is_not_offered_for_install() -> None:
-    """metasploit must never present a one-tap install (it cannot succeed)."""
+def test_manual_tool_is_not_offered_for_install(monkeypatch) -> None:
+    """A tool with no install path must state why, never offer a one-tap install.
+
+    No shipped tool is manual any more — the ones that were left the toolkit
+    when the Kali repo went. The MECHANISM still has to work, because a custom
+    cyberdeck.yaml can name anything, so mark a real tool manual and check the
+    panel reacts.
+    """
+    import src.fb.catalog as fb_catalog
+    import src.services.tool_catalog as tc
     from src.fb.catalog import tool_screen
 
-    scr = tool_screen("pentest", "pentest-msf")
+    monkeypatch.setitem(tc.MANUAL_INSTALL, "nmap", "test-only reason")
+    # "Installed ✓" deliberately outranks the manual reason, and nmap is present
+    # on a dev box — so force the not-installed path to reach the branch.
+    monkeypatch.setattr(fb_catalog, "_tool_present", lambda _exec: False)
+    scr = tool_screen("recon", "recon-nmap")
     btn = next(r for r in scr["regions"] if r["id"] == "btn-run")
     status = next(r for r in scr["regions"] if r["id"] == "status")
     assert not btn["touch"]["action"].startswith("get:")
-    # The panel must state WHY rather than offer an install that cannot succeed.
-    # Wording is not the contract; showing the recorded reason is.
-    from src.services.tool_catalog import MANUAL_INSTALL
-
-    assert status["text"]["value"] in MANUAL_INSTALL.values()
+    assert status["text"]["value"] == "test-only reason"
 
 
 def test_category_grid_badges_missing_tools() -> None:

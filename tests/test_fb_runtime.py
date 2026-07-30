@@ -547,7 +547,10 @@ def test_cat_action_opens_tool_screen_and_back_returns_to_explore() -> None:
     rt.show(SCREENS / "explore.yaml")  # menu -> explore (explore pushed nothing yet)
     rt.dispatch("cat:recon")  # a category tile
     assert rt.screen.id == "cat-recon"
-    assert rt.pages == 2 and len(rt.source.items) == 12  # paginated tool list
+    from src.toolkit import build_explore
+
+    expected = len(next(c for c in build_explore() if c.id == "recon").items)
+    assert rt.pages >= 2 and len(rt.source.items) == expected  # paginated
     assert rt.screen_path is None  # built in memory, not a file
     rt.dispatch("back")
     assert rt.screen.id == "explore"  # returns to the file screen

@@ -25,7 +25,12 @@ def test_category_screen_is_a_valid_paginated_screen() -> None:
     s = _built("recon")
     assert s.id == "cat-recon"
     assert any(r.grid is not None for r in s.regions)
-    assert page_count(s) >= 1 and len(s.items) == 12
+    # Derive the count rather than hardcoding it: the toolkit's contents are
+    # curated and change, and a magic number here just fails on every edit.
+    from src.toolkit import build_explore
+
+    expected = len(next(c for c in build_explore() if c.id == "recon").items)
+    assert page_count(s) >= 1 and len(s.items) == expected
     # nav chrome present: bottom-bar back + pager.
     actions = {r.touch["action"] for r in s.regions if r.touch}
     assert {"back", "page:next", "page:prev"} <= actions

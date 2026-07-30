@@ -63,10 +63,11 @@ class TestCatalog:
         cat = catalog_from_items(default_main_menu())
         cats = {name for name, _ in cat}
         assert {"Radio / SDR", "Exploitation", "Net Tools", "DNS"} <= cats
-        # Exploitation lists metasploit with the right package.
+        # Exploitation maps its binary to the right package. (metasploit used to
+        # be the example here; it left the toolkit when the Kali repo went.)
         exploit = dict(cat)["Exploitation"]
-        msf = next(t for t in exploit if t.binary == "msfconsole")
-        assert msf.package == "metasploit-framework"
+        ss = next(t for t in exploit if t.binary == "searchsploit")
+        assert ss.package == "exploitdb"
         # Net Tools maps ifconfig/netstat to the net-tools package.
         nettools = dict(cat)["Net Tools"]
         ifc = next(t for t in nettools if t.binary == "ifconfig")

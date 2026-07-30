@@ -186,18 +186,22 @@ class Install:
 # Tools with no sane automated install on this deck. They are NOT offered as a
 # one-tap install — the UI shows the reason instead of failing halfway through.
 # Keep this list short and justified; it is an admission, not a dumping ground.
-# The deck runs Debian only — no Kali repository. It was trialled and removed:
-# it supplied seven tools, and its kali-defaults package registers dpkg
-# diversions (openssl.cnf, smb.conf, EXTERNALLY-MANAGED, /etc/skel/.bashrc) that
-# dangle when its own install fails, which cascaded into nine half-configured
-# packages. A second rolling package source is a poor trade on a device that has
-# to boot reliably. So these are Kali-only and stay unavailable by choice.
+# Tools with no automated install path on a Debian-only deck. They are no longer
+# listed in src/toolkit.py (a dead tile costs a slot on a 320x240 grid), but the
+# knowledge is kept here deliberately: it records WHY each one is absent, and it
+# keeps working if any of them is referenced again — by a custom cyberdeck.yaml,
+# a future toolkit entry, or a deck that has them installed by hand.
 MANUAL_INSTALL: dict[str, str] = {
     "msfconsole": "Kali-only - not in Debian",
     "msfvenom": "Kali-only - not in Debian",
     "beef-xss": "Kali-only - not in Debian",
     "setoolkit": "Kali-only - not in Debian",
-    "theHarvester": "needs Kali's Python stack - install in a venv",
+    "responder": "Kali-only - not in Debian",
+    "theHarvester": "PyPI name is a squatted 0.0.1; real one needs Kali's Python stack",
+    "kismet": "needs its own upstream repo",
+    "dump1090-fa": "needs FlightAware's own repo",
+    "asciiquarium": "not packaged for Debian trixie",
+    "wordlists": "needs kali-defaults",
 }
 
 

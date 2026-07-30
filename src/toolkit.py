@@ -49,7 +49,6 @@ TOOLKIT: list[tuple[str, str, str, list[tuple[str, str, Spec]]]] = [
         ("fping", "fping (alive)", cap("fping -a -g 192.168.1.0/24 2>/dev/null")),
         ("nbtscan", "nbtscan (LAN)", cap("sudo nbtscan 192.168.1.0/24")),
         ("enum4linux", "enum4linux (ref)", cap("enum4linux -h 2>&1 | head -n 30")),
-        ("theharvester", "theHarvester (ref)", cap("theHarvester -h 2>&1 | head -n 30")),
         ("reconng", "recon-ng", term("recon-ng")),
         ("dmitry", "dmitry (ref)", cap("dmitry 2>&1 | head -n 25")),
         ("whois", "whois", cap("whois example.com 2>&1 | head -n 40")),
@@ -117,17 +116,12 @@ TOOLKIT: list[tuple[str, str, str, list[tuple[str, str, Spec]]]] = [
         ("tshark", "tshark (20 pkts)", cap("sudo tshark -c 20 2>&1")),
         ("ettercap", "ettercap (curses)", term("sudo ettercap -C")),
         ("bettercap", "bettercap", term("sudo bettercap")),
-        ("responder", "responder (ref)", cap("responder -h 2>&1 | head -n 25")),
         ("arpspoof", "arpspoof (ref)", cap("arpspoof 2>&1 | head -n 20")),
         ("mitmproxy", "mitmproxy", term("mitmproxy")),
         ("netsniff", "netsniff-ng (ref)", cap("netsniff-ng --help 2>&1 | head -n 25")),
     ]),
     ("pentest", "Exploitation", "💥", [
-        ("msf", "metasploit", term("msfconsole")),
-        ("msfvenom", "msfvenom (ref)", cap("msfvenom --help 2>&1 | head -n 30")),
         ("searchsploit", "searchsploit (ref)", cap("searchsploit -h 2>&1 | head -n 30")),
-        ("setoolkit", "SET (toolkit)", term("sudo setoolkit")),
-        ("beef", "BeEF (XSS)", term("beef-xss")),
     ]),
     ("forensics", "Forensics", "🔬", [
         ("binwalk", "binwalk (ref)", cap("binwalk --help 2>&1 | head -n 25")),
@@ -223,7 +217,6 @@ TOOLKIT: list[tuple[str, str, str, list[tuple[str, str, Spec]]]] = [
         ("pacman4console", "pacman4console", term("pacman4console")),
         ("greed", "greed", term("greed")),
         ("curseofwar", "curseofwar", term("curseofwar")),
-        ("asciiquarium", "asciiquarium", term("asciiquarium")),
         ("cmatrix", "cmatrix", term("cmatrix")),
         ("sl", "sl (steam loco)", term("sl")),
     ]),
@@ -236,7 +229,6 @@ TOOLKIT: list[tuple[str, str, str, list[tuple[str, str, Spec]]]] = [
     ]),
     ("wordlists", "Wordlists", "📚", [
         ("rockyou", "locate rockyou", cap("locate rockyou.txt 2>&1; ls -lh /usr/share/wordlists 2>&1 | head -n 20")),
-        ("wordlists", "wordlists (kali)", cap("wordlists 2>&1 | head -n 25")),
         ("cewl", "cewl (ref)", cap("cewl --help 2>&1 | head -n 20")),
     ]),
 ]
