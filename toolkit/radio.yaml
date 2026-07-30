@@ -1,0 +1,36 @@
+# CyberDeckOS toolkit — Radio / SDR
+id: radio
+label: 'Radio / SDR'
+emoji: '📡'
+icon: radio-tower
+hue: "#2bd4c0"
+order: 120
+tools:
+  - id: rtl433
+    label: 'rtl_433 (live)'
+    exec: 'rtl_433'
+    mode: interactive
+    icon: dongle-stick
+    icon_color: "#2bd4c0"
+    about: 'Decode 433MHz sensor and telemetry transmissions live.'
+  - id: rtlpower
+    label: 'rtl_power (1 scan)'
+    exec: 'rtl_power -f 433M:435M:1k -i 1 -1 /dev/stdout'
+    mode: capture
+    icon: spectrum-hump
+    icon_color: "#22bfae"
+    about: 'Sweep a frequency band and log signal power.'
+  - id: rtltest
+    label: 'rtl_test (live)'
+    exec: 'rtl_test'
+    mode: interactive
+    icon: pulse-check
+    icon_color: "#4de3d2"
+    about: 'Test an RTL-SDR dongle and its sample rate.'
+  - id: hackrf
+    label: 'hackrf_info'
+    exec: 'hackrf_info 2>&1'
+    mode: capture
+    icon: radio-tower
+    icon_color: "#6ff0e2"
+    about: 'Show information about a connected HackRF device.'

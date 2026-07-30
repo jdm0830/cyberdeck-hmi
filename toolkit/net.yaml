@@ -1,0 +1,102 @@
+# CyberDeckOS toolkit — Net Tools
+id: net
+label: 'Net Tools'
+emoji: '🧰'
+icon: toolbox
+hue: "#3ff0c8"
+order: 30
+tools:
+  - id: ip
+    label: 'ip addr (brief)'
+    exec: 'ip -br addr'
+    mode: capture
+    icon: addr-card
+    icon_color: "#3ff0c8"
+    about: 'Show interface addresses in the brief one-line form.'
+  - id: iproute
+    label: 'ip route'
+    exec: 'ip route'
+    mode: capture
+    icon: signpost
+    icon_color: "#2fd9b6"
+    about: 'Print the kernel routing table.'
+  - id: ifconfig
+    label: 'ifconfig (addrs)'
+    exec: 'ifconfig | grep -E ''^[^ ]|inet|ether '''
+    mode: capture
+    icon: eth
+    icon_color: "#57f5d3"
+    about: 'Show interface addresses and MACs (legacy tool).'
+  - id: ss
+    label: 'sockets (ss)'
+    exec: 'ss -tulpn'
+    mode: capture
+    icon: socket-outlet
+    icon_color: "#22c9a8"
+    about: 'List listening and connected sockets with owning processes.'
+  - id: netstat
+    label: 'netstat'
+    exec: 'netstat -tulpn'
+    mode: capture
+    icon: bars-arrow
+    icon_color: "#4affd8"
+    about: 'Classic socket and connection listing.'
+  - id: arp
+    label: 'arp table'
+    exec: 'ip -br neigh'
+    mode: capture
+    icon: table-rows
+    icon_color: "#35e0bf"
+    about: 'Show the neighbour (ARP) table.'
+  - id: ping
+    label: 'ping (x4)'
+    exec: 'ping -c 4 1.1.1.1'
+    mode: capture
+    icon: ping-echo
+    icon_color: "#2ce0c0"
+    about: 'Send four ICMP echoes to test reachability.'
+  - id: mtr
+    label: 'mtr (report)'
+    exec: 'mtr -r -c 3 1.1.1.1'
+    mode: capture
+    icon: hop-bars
+    icon_color: "#66ffe0"
+    about: 'Combined traceroute and ping, as a report.'
+  - id: traceroute
+    label: 'traceroute'
+    exec: 'traceroute -q1 -w2 1.1.1.1'
+    mode: capture
+    icon: waypoint-path
+    icon_color: "#1fc4a6"
+    about: 'Map the hops between here and a destination.'
+  - id: nethogs
+    label: 'nethogs (live)'
+    exec: 'nethogs'
+    mode: interactive
+    root: true
+    icon: gauge-needle
+    icon_color: "#52ecc9"
+    about: 'Live per-process network bandwidth monitor.'
+  - id: iftop
+    label: 'iftop (live)'
+    exec: 'iftop'
+    mode: interactive
+    root: true
+    icon: dual-bars
+    icon_color: "#7dffe8"
+    about: 'Live per-connection bandwidth display.'
+  - id: iptraf
+    label: 'iptraf-ng (live)'
+    exec: 'iptraf-ng'
+    mode: interactive
+    root: true
+    icon: graph-plot
+    icon_color: "#17b899"
+    about: 'Interactive IP traffic statistics monitor.'
+  - id: ncat
+    label: 'ncat (listen)'
+    exec: 'ncat -lvnp 4444'
+    mode: interactive
+    icon: cable-plug
+    icon_color: "#8bffee"
+    about: 'Netcat rewrite: open, listen on or pipe network sockets.'

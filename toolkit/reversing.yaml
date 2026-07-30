@@ -1,0 +1,50 @@
+# CyberDeckOS toolkit — Reversing
+id: reversing
+label: 'Reversing'
+emoji: '🧩'
+icon: hex-cube
+hue: "#9d7bff"
+order: 100
+tools:
+  - id: radare2
+    label: 'radare2 (ref)'
+    exec: 'r2 -h 2>&1 | head -n 25'
+    mode: capture
+    icon: hex-cube
+    icon_color: "#9d7bff"
+    about: 'Command-line reverse-engineering framework (reference).'
+  - id: gdb
+    label: 'gdb (ref)'
+    exec: 'gdb --help 2>&1 | head -n 25'
+    mode: capture
+    icon: bug
+    icon_color: "#8a66f5"
+    about: 'The GNU debugger (reference).'
+  - id: ltrace
+    label: 'ltrace (ref)'
+    exec: 'ltrace --help 2>&1 | head -n 25'
+    mode: capture
+    icon: chain-links
+    icon_color: "#b193ff"
+    about: 'Trace a program''s library calls (reference).'
+  - id: strace
+    label: 'strace (ref)'
+    exec: 'strace -h 2>&1 | head -n 25'
+    mode: capture
+    icon: step-trace
+    icon_color: "#a385ff"
+    about: 'Trace a program''s system calls (reference).'
+  - id: objdump
+    label: 'objdump (ref)'
+    exec: 'objdump --help 2>&1 | head -n 25'
+    mode: capture
+    icon: chip-arrow
+    icon_color: "#7f5ce6"
+    about: 'Disassemble and inspect object files (reference).'
+  - id: ropper
+    label: 'ropper (ref)'
+    exec: 'ropper --help 2>&1 | head -n 25'
+    mode: capture
+    icon: gadget-hop
+    icon_color: "#c0a8ff"
+    about: 'Find ROP/JOP gadgets in binaries (reference).'

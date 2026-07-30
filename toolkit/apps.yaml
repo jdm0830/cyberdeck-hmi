@@ -1,0 +1,85 @@
+# CyberDeckOS toolkit — Apps & Editors
+id: apps
+label: 'Apps & Editors'
+emoji: '📝'
+icon: pencil
+hue: "#a0ff7d"
+order: 170
+tools:
+  - id: vim
+    label: 'vim'
+    exec: 'vim'
+    mode: interactive
+    icon: diamond-v
+    icon_color: "#a0ff7d"
+    about: 'The Vim text editor.'
+  - id: nvim
+    label: 'neovim'
+    exec: 'nvim'
+    mode: interactive
+    icon: angled-arrow
+    icon_color: "#7dffa8"
+    about: 'Neovim, the modernised Vim.'
+  - id: nano
+    label: 'nano'
+    exec: 'nano'
+    mode: interactive
+    icon: pencil
+    icon_color: "#b9ff7d"
+    about: 'Simple, friendly terminal text editor.'
+  - id: micro
+    label: 'micro'
+    exec: 'micro'
+    mode: interactive
+    icon: ibeam
+    icon_color: "#8fff90"
+    about: 'Modern terminal editor with mouse support.'
+  - id: tmux
+    label: 'tmux'
+    exec: 'tmux'
+    mode: interactive
+    icon: split-panes
+    icon_color: "#a0ff7d"
+    about: 'Terminal multiplexer for panes and sessions.'
+  - id: fzf
+    label: 'fzf (fuzzy find)'
+    exec: 'fzf'
+    mode: interactive
+    icon: magnifier
+    icon_color: "#a0ff7d"
+    about: 'Interactive fuzzy finder for any list.'
+  - id: ranger
+    label: 'ranger (file mgr)'
+    exec: 'ranger'
+    mode: interactive
+    icon: folder
+    icon_color: "#a0ff7d"
+    about: 'Vim-style console file manager.'
+  - id: ipython
+    label: 'ipython'
+    exec: 'ipython'
+    mode: interactive
+    icon: prompt-chevrons
+    icon_color: "#a0ff7d"
+    about: 'Enhanced interactive Python shell.'
+  - id: jq
+    label: 'jq (ref)'
+    exec: 'jq --help 2>&1 | head -n 25'
+    mode: capture
+    icon: braces
+    icon_color: "#a0ff7d"
+    about: 'Command-line JSON processor (reference).'
+  - id: bat
+    label: 'bat (ref)'
+    exec: 'bat --help 2>&1 | head -n 25'
+    mode: capture
+    icon: bat-wings
+    icon_color: "#a0ff7d"
+    about: 'cat with syntax highlighting and paging (reference).'
+  - id: tldr
+    label: 'tldr (tar)'
+    exec: 'tldr tar'
+    mode: capture
+    icon: scroll
+    icon_color: "#a0ff7d"
+    about: 'Community cheat-sheets for common commands.'

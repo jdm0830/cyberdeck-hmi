@@ -1,0 +1,64 @@
+# CyberDeckOS toolkit — DNS
+id: dns
+label: 'DNS'
+emoji: '🌐'
+icon: globe-pin
+hue: "#4cc4ff"
+order: 20
+tools:
+  - id: dig
+    label: 'dig (A record)'
+    exec: 'dig +noall +answer example.com A'
+    mode: capture
+    icon: shovel
+    icon_color: "#4cc4ff"
+    about: 'Query DNS records directly from the resolver.'
+  - id: host
+    label: 'host'
+    exec: 'host example.com'
+    mode: capture
+    icon: globe-pin
+    icon_color: "#38b8f5"
+    about: 'Simple DNS lookup for a name or address.'
+  - id: nslookup
+    label: 'nslookup'
+    exec: 'nslookup example.com'
+    mode: capture
+    icon: magnifier-globe
+    icon_color: "#5fd0ff"
+    about: 'Interactive DNS query tool.'
+  - id: dnsenum
+    label: 'dnsenum (ref)'
+    exec: 'dnsenum --help 2>&1 | head -n 30'
+    mode: capture
+    icon: list-branch
+    icon_color: "#2fa8ea"
+    about: 'Enumerate DNS info: records, subdomains, transfers (reference).'
+  - id: dnsrecon
+    label: 'dnsrecon (ref)'
+    exec: 'dnsrecon -h 2>&1 | head -n 30'
+    mode: capture
+    icon: binoculars
+    icon_color: "#6cd8ff"
+    about: 'Scripted DNS reconnaissance and zone-walking (reference).'
+  - id: dnsmap
+    label: 'dnsmap (ref)'
+    exec: 'dnsmap 2>&1 | head -n 25'
+    mode: capture
+    icon: map-fold
+    icon_color: "#45b6e8"
+    about: 'Brute-force subdomains from a wordlist (reference).'
+  - id: fierce
+    label: 'fierce (ref)'
+    exec: 'fierce -h 2>&1 | head -n 30'
+    mode: capture
+    icon: claw-marks
+    icon_color: "#7ae0ff"
+    about: 'Locate non-contiguous IP space and hostnames for a domain (reference).'
+  - id: dnstracer
+    label: 'dnstracer (ref)'
+    exec: 'dnstracer 2>&1 | head -n 25'
+    mode: capture
+    icon: chain-links
+    icon_color: "#2b9fdc"
+    about: 'Trace which servers a DNS record was resolved from (reference).'

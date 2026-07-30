@@ -1,0 +1,1048 @@
+[
+  {
+    "id": "recon",
+    "label": "Recon",
+    "icon": "🔍",
+    "tools": [
+      {
+        "id": "recon-nmap",
+        "label": "nmap (LAN sweep)",
+        "exec": "bash -c \"nmap -sn 192.168.1.0/24\"",
+        "terminal": false
+      },
+      {
+        "id": "recon-nmapsv",
+        "label": "nmap (services)",
+        "exec": "bash -c \"nmap -sV -T4 -F --open 127.0.0.1\"",
+        "terminal": false
+      },
+      {
+        "id": "recon-masscan",
+        "label": "masscan (ref)",
+        "exec": "bash -c \"masscan --help 2>&1 | head -n 30\"",
+        "terminal": false
+      },
+      {
+        "id": "recon-netdiscover",
+        "label": "netdiscover (live)",
+        "exec": "sudo netdiscover",
+        "terminal": true
+      },
+      {
+        "id": "recon-arpscan",
+        "label": "arp-scan (LAN)",
+        "exec": "bash -c \"sudo arp-scan -l\"",
+        "terminal": false
+      },
+      {
+        "id": "recon-fping",
+        "label": "fping (alive)",
+        "exec": "bash -c \"fping -a -g 192.168.1.0/24 2>/dev/null\"",
+        "terminal": false
+      },
+      {
+        "id": "recon-nbtscan",
+        "label": "nbtscan (LAN)",
+        "exec": "bash -c \"sudo nbtscan 192.168.1.0/24\"",
+        "terminal": false
+      },
+      {
+        "id": "recon-enum4linux",
+        "label": "enum4linux (ref)",
+        "exec": "bash -c \"enum4linux -h 2>&1 | head -n 30\"",
+        "terminal": false
+      },
+      {
+        "id": "recon-reconng",
+        "label": "recon-ng",
+        "exec": "recon-ng",
+        "terminal": true
+      },
+      {
+        "id": "recon-dmitry",
+        "label": "dmitry (ref)",
+        "exec": "bash -c \"dmitry 2>&1 | head -n 25\"",
+        "terminal": false
+      },
+      {
+        "id": "recon-whois",
+        "label": "whois",
+        "exec": "bash -c \"whois example.com 2>&1 | head -n 40\"",
+        "terminal": false
+      }
+    ]
+  },
+  {
+    "id": "dns",
+    "label": "DNS",
+    "icon": "🌐",
+    "tools": [
+      {
+        "id": "dns-dig",
+        "label": "dig (A record)",
+        "exec": "bash -c \"dig +noall +answer example.com A\"",
+        "terminal": false
+      },
+      {
+        "id": "dns-host",
+        "label": "host",
+        "exec": "bash -c \"host example.com\"",
+        "terminal": false
+      },
+      {
+        "id": "dns-nslookup",
+        "label": "nslookup",
+        "exec": "bash -c \"nslookup example.com\"",
+        "terminal": false
+      },
+      {
+        "id": "dns-dnsenum",
+        "label": "dnsenum (ref)",
+        "exec": "bash -c \"dnsenum --help 2>&1 | head -n 30\"",
+        "terminal": false
+      },
+      {
+        "id": "dns-dnsrecon",
+        "label": "dnsrecon (ref)",
+        "exec": "bash -c \"dnsrecon -h 2>&1 | head -n 30\"",
+        "terminal": false
+      },
+      {
+        "id": "dns-dnsmap",
+        "label": "dnsmap (ref)",
+        "exec": "bash -c \"dnsmap 2>&1 | head -n 25\"",
+        "terminal": false
+      },
+      {
+        "id": "dns-fierce",
+        "label": "fierce (ref)",
+        "exec": "bash -c \"fierce -h 2>&1 | head -n 30\"",
+        "terminal": false
+      },
+      {
+        "id": "dns-dnstracer",
+        "label": "dnstracer (ref)",
+        "exec": "bash -c \"dnstracer 2>&1 | head -n 25\"",
+        "terminal": false
+      }
+    ]
+  },
+  {
+    "id": "net",
+    "label": "Net Tools",
+    "icon": "🧰",
+    "tools": [
+      {
+        "id": "net-ip",
+        "label": "ip addr (brief)",
+        "exec": "bash -c \"ip -br addr\"",
+        "terminal": false
+      },
+      {
+        "id": "net-iproute",
+        "label": "ip route",
+        "exec": "bash -c \"ip route\"",
+        "terminal": false
+      },
+      {
+        "id": "net-ifconfig",
+        "label": "ifconfig (addrs)",
+        "exec": "bash -c \"ifconfig | grep -E '^[^ ]|inet|ether '\"",
+        "terminal": false
+      },
+      {
+        "id": "net-ss",
+        "label": "sockets (ss)",
+        "exec": "bash -c \"ss -tulpn\"",
+        "terminal": false
+      },
+      {
+        "id": "net-netstat",
+        "label": "netstat",
+        "exec": "bash -c \"netstat -tulpn\"",
+        "terminal": false
+      },
+      {
+        "id": "net-arp",
+        "label": "arp table",
+        "exec": "bash -c \"ip -br neigh\"",
+        "terminal": false
+      },
+      {
+        "id": "net-ping",
+        "label": "ping (x4)",
+        "exec": "bash -c \"ping -c 4 1.1.1.1\"",
+        "terminal": false
+      },
+      {
+        "id": "net-mtr",
+        "label": "mtr (report)",
+        "exec": "bash -c \"mtr -r -c 3 1.1.1.1\"",
+        "terminal": false
+      },
+      {
+        "id": "net-traceroute",
+        "label": "traceroute",
+        "exec": "bash -c \"traceroute -q1 -w2 1.1.1.1\"",
+        "terminal": false
+      },
+      {
+        "id": "net-nethogs",
+        "label": "nethogs (live)",
+        "exec": "sudo nethogs",
+        "terminal": true
+      },
+      {
+        "id": "net-iftop",
+        "label": "iftop (live)",
+        "exec": "sudo iftop",
+        "terminal": true
+      },
+      {
+        "id": "net-iptraf",
+        "label": "iptraf-ng (live)",
+        "exec": "sudo iptraf-ng",
+        "terminal": true
+      },
+      {
+        "id": "net-ncat",
+        "label": "ncat (listen)",
+        "exec": "ncat -lvnp 4444",
+        "terminal": true
+      }
+    ]
+  },
+  {
+    "id": "web",
+    "label": "Web",
+    "icon": "🕸",
+    "tools": [
+      {
+        "id": "web-nikto",
+        "label": "nikto (ref)",
+        "exec": "bash -c \"nikto -Help 2>&1 | head -n 30\"",
+        "terminal": false
+      },
+      {
+        "id": "web-sqlmap",
+        "label": "sqlmap (wizard)",
+        "exec": "sqlmap --wizard",
+        "terminal": true
+      },
+      {
+        "id": "web-gobuster",
+        "label": "gobuster (ref)",
+        "exec": "bash -c \"gobuster --help 2>&1 | head -n 30\"",
+        "terminal": false
+      },
+      {
+        "id": "web-dirb",
+        "label": "dirb (ref)",
+        "exec": "bash -c \"dirb 2>&1 | head -n 30\"",
+        "terminal": false
+      },
+      {
+        "id": "web-ffuf",
+        "label": "ffuf (ref)",
+        "exec": "bash -c \"ffuf -h 2>&1 | head -n 30\"",
+        "terminal": false
+      },
+      {
+        "id": "web-wfuzz",
+        "label": "wfuzz (ref)",
+        "exec": "bash -c \"wfuzz --help 2>&1 | head -n 30\"",
+        "terminal": false
+      },
+      {
+        "id": "web-whatweb",
+        "label": "whatweb (ref)",
+        "exec": "bash -c \"whatweb --help 2>&1 | head -n 30\"",
+        "terminal": false
+      },
+      {
+        "id": "web-wpscan",
+        "label": "wpscan (ref)",
+        "exec": "bash -c \"wpscan --help 2>&1 | head -n 30\"",
+        "terminal": false
+      },
+      {
+        "id": "web-commix",
+        "label": "commix (wizard)",
+        "exec": "commix --wizard",
+        "terminal": true
+      },
+      {
+        "id": "web-wapiti",
+        "label": "wapiti (ref)",
+        "exec": "bash -c \"wapiti -h 2>&1 | head -n 30\"",
+        "terminal": false
+      }
+    ]
+  },
+  {
+    "id": "passwords",
+    "label": "Passwords",
+    "icon": "🔑",
+    "tools": [
+      {
+        "id": "passwords-hydra",
+        "label": "hydra (ref)",
+        "exec": "bash -c \"hydra -h 2>&1 | head -n 30\"",
+        "terminal": false
+      },
+      {
+        "id": "passwords-john",
+        "label": "john (ref)",
+        "exec": "bash -c \"john --help 2>&1 | head -n 30\"",
+        "terminal": false
+      },
+      {
+        "id": "passwords-hashcat",
+        "label": "hashcat (ref)",
+        "exec": "bash -c \"hashcat --help 2>&1 | head -n 30\"",
+        "terminal": false
+      },
+      {
+        "id": "passwords-medusa",
+        "label": "medusa (ref)",
+        "exec": "bash -c \"medusa -h 2>&1 | head -n 30\"",
+        "terminal": false
+      },
+      {
+        "id": "passwords-crunch",
+        "label": "crunch (ref)",
+        "exec": "bash -c \"crunch 2>&1 | head -n 25\"",
+        "terminal": false
+      },
+      {
+        "id": "passwords-cewl",
+        "label": "cewl (ref)",
+        "exec": "bash -c \"cewl --help 2>&1 | head -n 25\"",
+        "terminal": false
+      },
+      {
+        "id": "passwords-hashid",
+        "label": "hashid (ref)",
+        "exec": "bash -c \"hashid --help 2>&1 | head -n 20\"",
+        "terminal": false
+      },
+      {
+        "id": "passwords-hashidentifier",
+        "label": "hash-identifier",
+        "exec": "hash-identifier",
+        "terminal": true
+      }
+    ]
+  },
+  {
+    "id": "wifi",
+    "label": "Wi-Fi / Wireless",
+    "icon": "📶",
+    "tools": [
+      {
+        "id": "wifi-nmtui",
+        "label": "nmtui (connect)",
+        "exec": "sudo nmtui",
+        "terminal": true
+      },
+      {
+        "id": "wifi-wavemon",
+        "label": "wavemon (signal)",
+        "exec": "wavemon",
+        "terminal": true
+      },
+      {
+        "id": "wifi-airmon",
+        "label": "airmon-ng (status)",
+        "exec": "bash -c \"sudo airmon-ng\"",
+        "terminal": false
+      },
+      {
+        "id": "wifi-airodump",
+        "label": "airodump-ng (ref)",
+        "exec": "bash -c \"airodump-ng --help 2>&1 | head -n 25\"",
+        "terminal": false
+      },
+      {
+        "id": "wifi-aircrack",
+        "label": "aircrack-ng (ref)",
+        "exec": "bash -c \"aircrack-ng --help 2>&1 | head -n 25\"",
+        "terminal": false
+      },
+      {
+        "id": "wifi-wifite",
+        "label": "wifite",
+        "exec": "sudo wifite",
+        "terminal": true
+      },
+      {
+        "id": "wifi-reaver",
+        "label": "reaver (ref)",
+        "exec": "bash -c \"reaver -h 2>&1 | head -n 25\"",
+        "terminal": false
+      },
+      {
+        "id": "wifi-bully",
+        "label": "bully (ref)",
+        "exec": "bash -c \"bully 2>&1 | head -n 25\"",
+        "terminal": false
+      },
+      {
+        "id": "wifi-mdk4",
+        "label": "mdk4 (ref)",
+        "exec": "bash -c \"mdk4 --help 2>&1 | head -n 25\"",
+        "terminal": false
+      }
+    ]
+  },
+  {
+    "id": "sniff",
+    "label": "Sniff / Spoof",
+    "icon": "📡",
+    "tools": [
+      {
+        "id": "sniff-tcpdump",
+        "label": "tcpdump (20 pkts)",
+        "exec": "bash -c \"sudo tcpdump -i any -n -c 20 2>&1\"",
+        "terminal": false
+      },
+      {
+        "id": "sniff-tshark",
+        "label": "tshark (20 pkts)",
+        "exec": "bash -c \"sudo tshark -c 20 2>&1\"",
+        "terminal": false
+      },
+      {
+        "id": "sniff-ettercap",
+        "label": "ettercap (curses)",
+        "exec": "sudo ettercap -C",
+        "terminal": true
+      },
+      {
+        "id": "sniff-bettercap",
+        "label": "bettercap",
+        "exec": "sudo bettercap",
+        "terminal": true
+      },
+      {
+        "id": "sniff-arpspoof",
+        "label": "arpspoof (ref)",
+        "exec": "bash -c \"arpspoof 2>&1 | head -n 20\"",
+        "terminal": false
+      },
+      {
+        "id": "sniff-mitmproxy",
+        "label": "mitmproxy",
+        "exec": "mitmproxy",
+        "terminal": true
+      },
+      {
+        "id": "sniff-netsniff",
+        "label": "netsniff-ng (ref)",
+        "exec": "bash -c \"netsniff-ng --help 2>&1 | head -n 25\"",
+        "terminal": false
+      }
+    ]
+  },
+  {
+    "id": "pentest",
+    "label": "Exploitation",
+    "icon": "💥",
+    "tools": [
+      {
+        "id": "pentest-searchsploit",
+        "label": "searchsploit (ref)",
+        "exec": "bash -c \"searchsploit -h 2>&1 | head -n 30\"",
+        "terminal": false
+      }
+    ]
+  },
+  {
+    "id": "forensics",
+    "label": "Forensics",
+    "icon": "🔬",
+    "tools": [
+      {
+        "id": "forensics-binwalk",
+        "label": "binwalk (ref)",
+        "exec": "bash -c \"binwalk --help 2>&1 | head -n 25\"",
+        "terminal": false
+      },
+      {
+        "id": "forensics-foremost",
+        "label": "foremost (ref)",
+        "exec": "bash -c \"foremost -h 2>&1 | head -n 25\"",
+        "terminal": false
+      },
+      {
+        "id": "forensics-exiftool",
+        "label": "exiftool (ref)",
+        "exec": "bash -c \"exiftool 2>&1 | head -n 25\"",
+        "terminal": false
+      },
+      {
+        "id": "forensics-steghide",
+        "label": "steghide (ref)",
+        "exec": "bash -c \"steghide --help 2>&1 | head -n 25\"",
+        "terminal": false
+      },
+      {
+        "id": "forensics-scalpel",
+        "label": "scalpel (ref)",
+        "exec": "bash -c \"scalpel -h 2>&1 | head -n 25\"",
+        "terminal": false
+      },
+      {
+        "id": "forensics-testdisk",
+        "label": "testdisk",
+        "exec": "sudo testdisk",
+        "terminal": true
+      },
+      {
+        "id": "forensics-ddrescue",
+        "label": "ddrescue (ref)",
+        "exec": "bash -c \"ddrescue --help 2>&1 | head -n 25\"",
+        "terminal": false
+      }
+    ]
+  },
+  {
+    "id": "reversing",
+    "label": "Reversing",
+    "icon": "🧩",
+    "tools": [
+      {
+        "id": "reversing-radare2",
+        "label": "radare2 (ref)",
+        "exec": "bash -c \"r2 -h 2>&1 | head -n 25\"",
+        "terminal": false
+      },
+      {
+        "id": "reversing-gdb",
+        "label": "gdb (ref)",
+        "exec": "bash -c \"gdb --help 2>&1 | head -n 25\"",
+        "terminal": false
+      },
+      {
+        "id": "reversing-ltrace",
+        "label": "ltrace (ref)",
+        "exec": "bash -c \"ltrace --help 2>&1 | head -n 25\"",
+        "terminal": false
+      },
+      {
+        "id": "reversing-strace",
+        "label": "strace (ref)",
+        "exec": "bash -c \"strace -h 2>&1 | head -n 25\"",
+        "terminal": false
+      },
+      {
+        "id": "reversing-objdump",
+        "label": "objdump (ref)",
+        "exec": "bash -c \"objdump --help 2>&1 | head -n 25\"",
+        "terminal": false
+      },
+      {
+        "id": "reversing-ropper",
+        "label": "ropper (ref)",
+        "exec": "bash -c \"ropper --help 2>&1 | head -n 25\"",
+        "terminal": false
+      }
+    ]
+  },
+  {
+    "id": "bt",
+    "label": "Bluetooth",
+    "icon": "🔵",
+    "tools": [
+      {
+        "id": "bt-btctl",
+        "label": "bluetoothctl",
+        "exec": "bluetoothctl",
+        "terminal": true
+      },
+      {
+        "id": "bt-btmon",
+        "label": "btmon (live)",
+        "exec": "sudo btmon",
+        "terminal": true
+      },
+      {
+        "id": "bt-hciconfig",
+        "label": "hciconfig",
+        "exec": "bash -c \"hciconfig -a\"",
+        "terminal": false
+      },
+      {
+        "id": "bt-hcitool",
+        "label": "hcitool scan",
+        "exec": "bash -c \"sudo hcitool scan\"",
+        "terminal": false
+      },
+      {
+        "id": "bt-l2ping",
+        "label": "l2ping (ref)",
+        "exec": "bash -c \"l2ping 2>&1 | head -n 15\"",
+        "terminal": false
+      },
+      {
+        "id": "bt-sdptool",
+        "label": "sdptool browse",
+        "exec": "bash -c \"sdptool browse 2>&1 | head -n 30\"",
+        "terminal": false
+      }
+    ]
+  },
+  {
+    "id": "radio",
+    "label": "Radio / SDR",
+    "icon": "📡",
+    "tools": [
+      {
+        "id": "radio-rtl433",
+        "label": "rtl_433 (live)",
+        "exec": "rtl_433",
+        "terminal": true
+      },
+      {
+        "id": "radio-rtlpower",
+        "label": "rtl_power (1 scan)",
+        "exec": "bash -c \"rtl_power -f 433M:435M:1k -i 1 -1 /dev/stdout\"",
+        "terminal": false
+      },
+      {
+        "id": "radio-rtltest",
+        "label": "rtl_test (live)",
+        "exec": "rtl_test",
+        "terminal": true
+      },
+      {
+        "id": "radio-hackrf",
+        "label": "hackrf_info",
+        "exec": "bash -c \"hackrf_info 2>&1\"",
+        "terminal": false
+      }
+    ]
+  },
+  {
+    "id": "system",
+    "label": "System",
+    "icon": "🖥",
+    "tools": [
+      {
+        "id": "system-htop",
+        "label": "htop",
+        "exec": "htop",
+        "terminal": true
+      },
+      {
+        "id": "system-btop",
+        "label": "btop",
+        "exec": "btop",
+        "terminal": true
+      },
+      {
+        "id": "system-iotop",
+        "label": "iotop",
+        "exec": "sudo iotop",
+        "terminal": true
+      },
+      {
+        "id": "system-lsof",
+        "label": "lsof (net)",
+        "exec": "bash -c \"sudo lsof -i -n -P 2>/dev/null | head -n 40\"",
+        "terminal": false
+      },
+      {
+        "id": "system-dmesg",
+        "label": "dmesg (err/warn)",
+        "exec": "bash -c \"dmesg --level=err,warn 2>&1 | tail -n 40\"",
+        "terminal": false
+      },
+      {
+        "id": "system-journal",
+        "label": "journal (last 40)",
+        "exec": "bash -c \"journalctl -n 40 --no-pager\"",
+        "terminal": false
+      },
+      {
+        "id": "system-disks",
+        "label": "disk usage",
+        "exec": "bash -c \"df -h -x tmpfs -x devtmpfs; echo; lsblk -o NAME,SIZE,TYPE,MOUNTPOINT\"",
+        "terminal": false
+      },
+      {
+        "id": "system-sensors",
+        "label": "sensors",
+        "exec": "bash -c \"sensors\"",
+        "terminal": false
+      }
+    ]
+  },
+  {
+    "id": "hw",
+    "label": "Hardware",
+    "icon": "🔧",
+    "tools": [
+      {
+        "id": "hw-picocom",
+        "label": "picocom (ref)",
+        "exec": "bash -c \"picocom --help 2>&1 | head -n 25\"",
+        "terminal": false
+      },
+      {
+        "id": "hw-minicom",
+        "label": "minicom (serial)",
+        "exec": "minicom",
+        "terminal": true
+      },
+      {
+        "id": "hw-screen",
+        "label": "screen (ref)",
+        "exec": "bash -c \"screen --help 2>&1 | head -n 25\"",
+        "terminal": false
+      },
+      {
+        "id": "hw-esptool",
+        "label": "esptool (chip id)",
+        "exec": "bash -c \"esptool chip_id 2>&1 | head -n 25\"",
+        "terminal": false
+      },
+      {
+        "id": "hw-esptoolpy",
+        "label": "esptool.py (ref)",
+        "exec": "bash -c \"esptool.py --help 2>&1 | head -n 25\"",
+        "terminal": false
+      },
+      {
+        "id": "hw-avrdude",
+        "label": "avrdude (ref)",
+        "exec": "bash -c \"avrdude 2>&1 | head -n 25\"",
+        "terminal": false
+      },
+      {
+        "id": "hw-flashrom",
+        "label": "flashrom (ref)",
+        "exec": "bash -c \"flashrom --help 2>&1 | head -n 25\"",
+        "terminal": false
+      },
+      {
+        "id": "hw-openocd",
+        "label": "openocd (ref)",
+        "exec": "bash -c \"openocd --help 2>&1 | head -n 25\"",
+        "terminal": false
+      },
+      {
+        "id": "hw-i2cdetect",
+        "label": "i2cdetect (buses)",
+        "exec": "bash -c \"sudo i2cdetect -l\"",
+        "terminal": false
+      },
+      {
+        "id": "hw-candump",
+        "label": "candump (CAN)",
+        "exec": "candump any",
+        "terminal": true
+      },
+      {
+        "id": "hw-cansniffer",
+        "label": "cansniffer",
+        "exec": "cansniffer any",
+        "terminal": true
+      },
+      {
+        "id": "hw-sigrok",
+        "label": "sigrok-cli (scan)",
+        "exec": "bash -c \"sigrok-cli --scan 2>&1\"",
+        "terminal": false
+      }
+    ]
+  },
+  {
+    "id": "files",
+    "label": "Files",
+    "icon": "📁",
+    "tools": [
+      {
+        "id": "files-ranger",
+        "label": "ranger",
+        "exec": "ranger",
+        "terminal": true
+      },
+      {
+        "id": "files-nnn",
+        "label": "nnn",
+        "exec": "nnn",
+        "terminal": true
+      },
+      {
+        "id": "files-mc",
+        "label": "Midnight Commander",
+        "exec": "mc",
+        "terminal": true
+      },
+      {
+        "id": "files-ncdu",
+        "label": "ncdu (disk usage)",
+        "exec": "ncdu",
+        "terminal": true
+      },
+      {
+        "id": "files-bat",
+        "label": "bat (ref)",
+        "exec": "bash -c \"bat --help 2>&1 | head -n 25\"",
+        "terminal": false
+      },
+      {
+        "id": "files-hexyl",
+        "label": "hexyl (ref)",
+        "exec": "bash -c \"hexyl --help 2>&1 | head -n 25\"",
+        "terminal": false
+      },
+      {
+        "id": "files-xxd",
+        "label": "xxd (ref)",
+        "exec": "bash -c \"xxd -h 2>&1 | head -n 20\"",
+        "terminal": false
+      },
+      {
+        "id": "files-tree",
+        "label": "tree (/ L1)",
+        "exec": "bash -c \"tree -L 1 /\"",
+        "terminal": false
+      }
+    ]
+  },
+  {
+    "id": "gps",
+    "label": "GPS",
+    "icon": "🛰",
+    "tools": [
+      {
+        "id": "gps-cgps",
+        "label": "cgps (client)",
+        "exec": "cgps",
+        "terminal": true
+      },
+      {
+        "id": "gps-gpsmon",
+        "label": "gpsmon (monitor)",
+        "exec": "gpsmon",
+        "terminal": true
+      },
+      {
+        "id": "gps-gpspipe",
+        "label": "gpspipe (10 raw)",
+        "exec": "bash -c \"gpspipe -r -n 10 2>&1\"",
+        "terminal": false
+      },
+      {
+        "id": "gps-gpsd",
+        "label": "gpsd (start)",
+        "exec": "sudo gpsd -N -D2 /dev/ttyUSB0",
+        "terminal": true
+      }
+    ]
+  },
+  {
+    "id": "apps",
+    "label": "Apps & Editors",
+    "icon": "📝",
+    "tools": [
+      {
+        "id": "apps-vim",
+        "label": "vim",
+        "exec": "vim",
+        "terminal": true
+      },
+      {
+        "id": "apps-nvim",
+        "label": "neovim",
+        "exec": "nvim",
+        "terminal": true
+      },
+      {
+        "id": "apps-nano",
+        "label": "nano",
+        "exec": "nano",
+        "terminal": true
+      },
+      {
+        "id": "apps-micro",
+        "label": "micro",
+        "exec": "micro",
+        "terminal": true
+      },
+      {
+        "id": "apps-tmux",
+        "label": "tmux",
+        "exec": "tmux",
+        "terminal": true
+      },
+      {
+        "id": "apps-fzf",
+        "label": "fzf (fuzzy find)",
+        "exec": "fzf",
+        "terminal": true
+      },
+      {
+        "id": "apps-ranger",
+        "label": "ranger (file mgr)",
+        "exec": "ranger",
+        "terminal": true
+      },
+      {
+        "id": "apps-ipython",
+        "label": "ipython",
+        "exec": "ipython",
+        "terminal": true
+      },
+      {
+        "id": "apps-jq",
+        "label": "jq (ref)",
+        "exec": "bash -c \"jq --help 2>&1 | head -n 25\"",
+        "terminal": false
+      },
+      {
+        "id": "apps-bat",
+        "label": "bat (ref)",
+        "exec": "bash -c \"bat --help 2>&1 | head -n 25\"",
+        "terminal": false
+      },
+      {
+        "id": "apps-tldr",
+        "label": "tldr (tar)",
+        "exec": "bash -c \"tldr tar\"",
+        "terminal": false
+      }
+    ]
+  },
+  {
+    "id": "games",
+    "label": "Games",
+    "icon": "🎮",
+    "tools": [
+      {
+        "id": "games-nethack",
+        "label": "nethack",
+        "exec": "nethack",
+        "terminal": true
+      },
+      {
+        "id": "games-ninvaders",
+        "label": "ninvaders",
+        "exec": "ninvaders",
+        "terminal": true
+      },
+      {
+        "id": "games-bastet",
+        "label": "bastet (tetris)",
+        "exec": "bastet",
+        "terminal": true
+      },
+      {
+        "id": "games-nsnake",
+        "label": "nsnake",
+        "exec": "nsnake",
+        "terminal": true
+      },
+      {
+        "id": "games-g2048",
+        "label": "2048",
+        "exec": "2048",
+        "terminal": true
+      },
+      {
+        "id": "games-moonbuggy",
+        "label": "moon-buggy",
+        "exec": "moon-buggy",
+        "terminal": true
+      },
+      {
+        "id": "games-pacman4console",
+        "label": "pacman4console",
+        "exec": "pacman4console",
+        "terminal": true
+      },
+      {
+        "id": "games-greed",
+        "label": "greed",
+        "exec": "greed",
+        "terminal": true
+      },
+      {
+        "id": "games-curseofwar",
+        "label": "curseofwar",
+        "exec": "curseofwar",
+        "terminal": true
+      },
+      {
+        "id": "games-cmatrix",
+        "label": "cmatrix",
+        "exec": "cmatrix",
+        "terminal": true
+      },
+      {
+        "id": "games-sl",
+        "label": "sl (steam loco)",
+        "exec": "sl",
+        "terminal": true
+      }
+    ]
+  },
+  {
+    "id": "qr",
+    "label": "QR & Encode",
+    "icon": "🔳",
+    "tools": [
+      {
+        "id": "qr-qrencode",
+        "label": "qrencode (text→QR)",
+        "exec": "bash -c \"qrencode -t ANSIUTF8 CyberDeckOS\"",
+        "terminal": false
+      },
+      {
+        "id": "qr-zbarcam",
+        "label": "zbarcam (scan cam)",
+        "exec": "zbarcam",
+        "terminal": true
+      },
+      {
+        "id": "qr-zbarimg",
+        "label": "zbarimg (ref)",
+        "exec": "bash -c \"zbarimg --help 2>&1 | head -n 20\"",
+        "terminal": false
+      },
+      {
+        "id": "qr-base64",
+        "label": "base64 (ref)",
+        "exec": "bash -c \"base64 --help 2>&1 | head -n 20\"",
+        "terminal": false
+      },
+      {
+        "id": "qr-xxd",
+        "label": "xxd (ref)",
+        "exec": "bash -c \"xxd --help 2>&1 | head -n 20\"",
+        "terminal": false
+      }
+    ]
+  },
+  {
+    "id": "wordlists",
+    "label": "Wordlists",
+    "icon": "📚",
+    "tools": [
+      {
+        "id": "wordlists-rockyou",
+        "label": "locate rockyou",
+        "exec": "bash -c \"locate rockyou.txt 2>&1; ls -lh /usr/share/wordlists 2>&1 | head -n 20\"",
+        "terminal": false
+      },
+      {
+        "id": "wordlists-cewl",
+        "label": "cewl (ref)",
+        "exec": "bash -c \"cewl --help 2>&1 | head -n 20\"",
+        "terminal": false
+      }
+    ]
+  }
+]

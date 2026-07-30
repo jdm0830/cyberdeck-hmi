@@ -1,0 +1,64 @@
+# CyberDeckOS toolkit — Files
+id: files
+label: 'Files'
+emoji: '📁'
+icon: folder
+hue: "#ffd166"
+order: 150
+tools:
+  - id: ranger
+    label: 'ranger'
+    exec: 'ranger'
+    mode: interactive
+    icon: columns-three
+    icon_color: "#ffd166"
+    about: 'Vim-style console file manager.'
+  - id: nnn
+    label: 'nnn'
+    exec: 'nnn'
+    mode: interactive
+    icon: folder
+    icon_color: "#ffd166"
+    about: 'Fast, keyboard-driven file manager.'
+  - id: mc
+    label: 'Midnight Commander'
+    exec: 'mc'
+    mode: interactive
+    icon: panes-two
+    icon_color: "#ffd166"
+    about: 'Midnight Commander two-pane file manager.'
+  - id: ncdu
+    label: 'ncdu (disk usage)'
+    exec: 'ncdu'
+    mode: interactive
+    icon: pie-slice
+    icon_color: "#ffd166"
+    about: 'Interactive disk-usage explorer.'
+  - id: bat
+    label: 'bat (ref)'
+    exec: 'bat --help 2>&1 | head -n 25'
+    mode: capture
+    icon: page-corner
+    icon_color: "#ffd166"
+    about: 'cat with syntax highlighting and paging (reference).'
+  - id: hexyl
+    label: 'hexyl (ref)'
+    exec: 'hexyl --help 2>&1 | head -n 25'
+    mode: capture
+    icon: hex-grid
+    icon_color: "#ffd166"
+    about: 'Colourful command-line hex viewer (reference).'
+  - id: xxd
+    label: 'xxd (ref)'
+    exec: 'xxd -h 2>&1 | head -n 20'
+    mode: capture
+    icon: byte-grid
+    icon_color: "#ffe08a"
+    about: 'Make or reverse a hex dump (reference).'
+  - id: tree
+    label: 'tree (/ L1)'
+    exec: 'tree -L 1 /'
+    mode: capture
+    icon: file-tree
+    icon_color: "#ffd166"
+    about: 'Show the top-level directory tree of /.'

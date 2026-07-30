@@ -1,0 +1,61 @@
+# CyberDeckOS toolkit — Sniff / Spoof
+id: sniff
+label: 'Sniff / Spoof'
+emoji: '📡'
+icon: shark-fin
+hue: "#ff9f43"
+order: 70
+tools:
+  - id: tcpdump
+    label: 'tcpdump (20 pkts)'
+    exec: 'tcpdump -i any -n -c 20 2>&1'
+    mode: capture
+    root: true
+    icon: packet-drop
+    icon_color: "#ff9f43"
+    about: 'Capture and print 20 packets from any interface.'
+  - id: tshark
+    label: 'tshark (20 pkts)'
+    exec: 'tshark -c 20 2>&1'
+    mode: capture
+    root: true
+    icon: shark-fin
+    icon_color: "#ffb35e"
+    about: 'Wireshark''s CLI capture, limited to 20 packets.'
+  - id: ettercap
+    label: 'ettercap (curses)'
+    exec: 'ettercap -C'
+    mode: interactive
+    root: true
+    icon: line-tap
+    icon_color: "#ff8c2b"
+    about: 'Man-in-the-middle and sniffing suite (curses UI).'
+  - id: bettercap
+    label: 'bettercap'
+    exec: 'bettercap'
+    mode: interactive
+    root: true
+    icon: crosshair-packet
+    icon_color: "#ffc383"
+    about: 'Modern network attack and monitoring framework.'
+  - id: arpspoof
+    label: 'arpspoof (ref)'
+    exec: 'arpspoof 2>&1 | head -n 20'
+    mode: capture
+    icon: mask-band
+    icon_color: "#ff7a1a"
+    about: 'Poison ARP caches to intercept LAN traffic (reference).'
+  - id: mitmproxy
+    label: 'mitmproxy'
+    exec: 'mitmproxy'
+    mode: interactive
+    icon: proxy-detour
+    icon_color: "#ffd199"
+    about: 'Interactive intercepting HTTP/HTTPS proxy.'
+  - id: netsniff
+    label: 'netsniff-ng (ref)'
+    exec: 'netsniff-ng --help 2>&1 | head -n 25'
+    mode: capture
+    icon: funnel-packets
+    icon_color: "#e88a22"
+    about: 'High-performance packet capture and analysis toolkit (reference).'

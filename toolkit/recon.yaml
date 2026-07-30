@@ -1,0 +1,88 @@
+# CyberDeckOS toolkit — Recon
+id: recon
+label: 'Recon'
+emoji: '🔍'
+icon: crosshair
+hue: "#ff6b57"
+order: 10
+tools:
+  - id: nmap
+    label: 'nmap (LAN sweep)'
+    exec: 'nmap -sn 192.168.1.0/24'
+    mode: capture
+    icon: radar-sweep
+    icon_color: "#ff6b57"
+    about: 'Ping-sweep the local /24 for live hosts.'
+  - id: nmapsv
+    label: 'nmap (services)'
+    exec: 'nmap -sV -T4 -F --open 127.0.0.1'
+    mode: capture
+    icon: radar-bars
+    icon_color: "#ff7f66"
+    about: 'Probe open ports for service and version banners.'
+  - id: masscan
+    label: 'masscan (ref)'
+    exec: 'masscan --help 2>&1 | head -n 30'
+    mode: capture
+    icon: ray-fan
+    icon_color: "#ff5540"
+    about: 'Internet-scale asynchronous port scanner (reference).'
+  - id: netdiscover
+    label: 'netdiscover (live)'
+    exec: 'netdiscover'
+    mode: interactive
+    root: true
+    icon: magnifier-dots
+    icon_color: "#ff8a5c"
+    about: 'Active/passive ARP reconnaissance of the local network.'
+  - id: arpscan
+    label: 'arp-scan (LAN)'
+    exec: 'arp-scan -l'
+    mode: capture
+    root: true
+    icon: mac-tag
+    icon_color: "#e8604b"
+    about: 'Discover hosts on the LAN by ARP request.'
+  - id: fping
+    label: 'fping (alive)'
+    exec: 'fping -a -g 192.168.1.0/24 2>/dev/null'
+    mode: capture
+    icon: stacked-pulses
+    icon_color: "#ff9a70"
+    about: 'Ping many hosts at once and list the ones alive.'
+  - id: nbtscan
+    label: 'nbtscan (LAN)'
+    exec: 'nbtscan 192.168.1.0/24'
+    mode: capture
+    root: true
+    icon: monitor-tag
+    icon_color: "#d95a45"
+    about: 'Scan a range for NetBIOS name and MAC information.'
+  - id: enum4linux
+    label: 'enum4linux (ref)'
+    exec: 'enum4linux -h 2>&1 | head -n 30'
+    mode: capture
+    icon: folder-share
+    icon_color: "#ff7a70"
+    about: 'Enumerate SMB shares, users and policy on Windows/Samba (reference).'
+  - id: reconng
+    label: 'recon-ng'
+    exec: 'recon-ng'
+    mode: interactive
+    icon: spider-web
+    icon_color: "#ff5a5a"
+    about: 'Full-featured web reconnaissance framework.'
+  - id: dmitry
+    label: 'dmitry (ref)'
+    exec: 'dmitry 2>&1 | head -n 25'
+    mode: capture
+    icon: dossier-card
+    icon_color: "#ffa07f"
+    about: 'Gather whois, subdomains and open ports on a host (reference).'
+  - id: whois
+    label: 'whois'
+    exec: 'whois example.com 2>&1 | head -n 40'
+    mode: capture
+    icon: seal-ribbon
+    icon_color: "#cf5340"
+    about: 'Look up domain registration and ownership records.'

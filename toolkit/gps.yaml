@@ -1,0 +1,37 @@
+# CyberDeckOS toolkit — GPS
+id: gps
+label: 'GPS'
+emoji: '🛰'
+icon: satellite
+hue: "#57e0ff"
+order: 160
+tools:
+  - id: cgps
+    label: 'cgps (client)'
+    exec: 'cgps'
+    mode: interactive
+    icon: crosshair-fix
+    icon_color: "#57e0ff"
+    about: 'Curses GPS client showing a live position fix.'
+  - id: gpsmon
+    label: 'gpsmon (monitor)'
+    exec: 'gpsmon'
+    mode: interactive
+    icon: satellite
+    icon_color: "#3fc9ee"
+    about: 'Raw GPS receiver monitor.'
+  - id: gpspipe
+    label: 'gpspipe (10 raw)'
+    exec: 'gpspipe -r -n 10 2>&1'
+    mode: capture
+    icon: stream-nmea
+    icon_color: "#7fe9ff"
+    about: 'Stream ten raw NMEA sentences from gpsd.'
+  - id: gpsd
+    label: 'gpsd (start)'
+    exec: 'gpsd -N -D2 /dev/ttyUSB0'
+    mode: interactive
+    root: true
+    icon: satellite-dish
+    icon_color: "#9defff"
+    about: 'Start the GPS daemon on a serial device.'

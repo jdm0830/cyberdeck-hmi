@@ -1,0 +1,52 @@
+# CyberDeckOS toolkit — Bluetooth
+id: bt
+label: 'Bluetooth'
+emoji: '🔵'
+icon: bluetooth
+hue: "#4a9eff"
+order: 110
+tools:
+  - id: btctl
+    label: 'bluetoothctl'
+    exec: 'bluetoothctl'
+    mode: interactive
+    icon: bluetooth
+    icon_color: "#4a9eff"
+    about: 'Interactive Bluetooth controller: scan, pair, connect.'
+  - id: btmon
+    label: 'btmon (live)'
+    exec: 'btmon'
+    mode: interactive
+    root: true
+    icon: trace-line
+    icon_color: "#3f8fe8"
+    about: 'Live Bluetooth HCI packet monitor.'
+  - id: hciconfig
+    label: 'hciconfig'
+    exec: 'hciconfig -a'
+    mode: capture
+    icon: chip-radio
+    icon_color: "#63b2ff"
+    about: 'Show and configure Bluetooth adapters.'
+  - id: hcitool
+    label: 'hcitool scan'
+    exec: 'hcitool scan'
+    mode: capture
+    root: true
+    icon: scan-ring
+    icon_color: "#2f7fd6"
+    about: 'Scan for nearby Bluetooth devices.'
+  - id: l2ping
+    label: 'l2ping (ref)'
+    exec: 'l2ping 2>&1 | head -n 15'
+    mode: capture
+    icon: ping-echo
+    icon_color: "#7fc4ff"
+    about: 'Ping a Bluetooth device over L2CAP (reference).'
+  - id: sdptool
+    label: 'sdptool browse'
+    exec: 'sdptool browse 2>&1 | head -n 30'
+    mode: capture
+    icon: list-tree
+    icon_color: "#98d4ff"
+    about: 'Browse a device''s advertised Bluetooth services.'

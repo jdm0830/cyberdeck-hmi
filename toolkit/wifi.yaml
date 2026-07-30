@@ -1,0 +1,74 @@
+# CyberDeckOS toolkit — Wi-Fi / Wireless
+id: wifi
+label: 'Wi-Fi / Wireless'
+emoji: '📶'
+icon: wifi
+hue: "#5cff8f"
+order: 60
+tools:
+  - id: nmtui
+    label: 'nmtui (connect)'
+    exec: 'nmtui'
+    mode: interactive
+    root: true
+    icon: wifi
+    icon_color: "#5cff8f"
+    about: 'Text menu to connect and manage Wi-Fi via NetworkManager.'
+  - id: wavemon
+    label: 'wavemon (signal)'
+    exec: 'wavemon'
+    mode: interactive
+    icon: signal-bars
+    icon_color: "#54f58a"
+    about: 'Live wireless signal-strength monitor.'
+  - id: airmon
+    label: 'airmon-ng (status)'
+    exec: 'airmon-ng'
+    mode: capture
+    root: true
+    icon: antenna-mast
+    icon_color: "#63ff9d"
+    about: 'Show and manage monitor-mode interfaces.'
+  - id: airodump
+    label: 'airodump-ng (ref)'
+    exec: 'airodump-ng --help 2>&1 | head -n 25'
+    mode: capture
+    icon: scope-sweep
+    icon_color: "#4ce884"
+    about: 'Capture Wi-Fi frames and list APs and clients (reference).'
+  - id: aircrack
+    label: 'aircrack-ng (ref)'
+    exec: 'aircrack-ng --help 2>&1 | head -n 25'
+    mode: capture
+    icon: key-crack
+    icon_color: "#7dffab"
+    about: 'Crack WEP and WPA/WPA2 keys from captures (reference).'
+  - id: wifite
+    label: 'wifite'
+    exec: 'wifite'
+    mode: interactive
+    root: true
+    icon: crosshair-auto
+    icon_color: "#3fdd79"
+    about: 'Automated wireless auditing wrapper around the aircrack suite.'
+  - id: reaver
+    label: 'reaver (ref)'
+    exec: 'reaver -h 2>&1 | head -n 25'
+    mode: capture
+    icon: pin-pad
+    icon_color: "#8affbc"
+    about: 'Brute-force WPS PINs to recover WPA keys (reference).'
+  - id: bully
+    label: 'bully (ref)'
+    exec: 'bully 2>&1 | head -n 25'
+    mode: capture
+    icon: ram-hammer
+    icon_color: "#35d271"
+    about: 'Alternative WPS brute-force implementation (reference).'
+  - id: mdk4
+    label: 'mdk4 (ref)'
+    exec: 'mdk4 --help 2>&1 | head -n 25'
+    mode: capture
+    icon: burst-x
+    icon_color: "#a2ffcb"
+    about: 'Wireless stress and deauthentication testing (reference).'

@@ -1,0 +1,85 @@
+# CyberDeckOS toolkit — Games
+id: games
+label: 'Games'
+emoji: '🎮'
+icon: gamepad
+hue: "#90ff7d"
+order: 180
+tools:
+  - id: nethack
+    label: 'nethack'
+    exec: 'nethack'
+    mode: interactive
+    icon: stairs-down
+    icon_color: "#c98cff"
+    about: 'The classic roguelike dungeon crawler.'
+  - id: ninvaders
+    label: 'ninvaders'
+    exec: 'ninvaders'
+    mode: interactive
+    icon: invader
+    icon_color: "#90ff7d"
+    about: 'Space Invaders in the terminal.'
+  - id: bastet
+    label: 'bastet (tetris)'
+    exec: 'bastet'
+    mode: interactive
+    icon: tetromino
+    icon_color: "#ff7de0"
+    about: 'A deliberately evil Tetris clone.'
+  - id: nsnake
+    label: 'nsnake'
+    exec: 'nsnake'
+    mode: interactive
+    icon: snake
+    icon_color: "#5effc2"
+    about: 'Snake for the terminal.'
+  - id: g2048
+    label: '2048'
+    exec: '2048'
+    mode: interactive
+    icon: tile-2x2
+    icon_color: "#ffb37d"
+    about: 'The 2048 sliding-tile puzzle.'
+  - id: moonbuggy
+    label: 'moon-buggy'
+    exec: 'moon-buggy'
+    mode: interactive
+    icon: buggy
+    icon_color: "#aab4ff"
+    about: 'Drive a buggy across the moon''s craters.'
+  - id: pacman4console
+    label: 'pacman4console'
+    exec: 'pacman4console'
+    mode: interactive
+    icon: pac-wedge
+    icon_color: "#ffe97d"
+    about: 'Pac-Man for the console.'
+  - id: greed
+    label: 'greed'
+    exec: 'greed'
+    mode: interactive
+    icon: coin-stack
+    icon_color: "#ffc25e"
+    about: 'Eat your way across a grid of numbers.'
+  - id: curseofwar
+    label: 'curseofwar'
+    exec: 'curseofwar'
+    mode: interactive
+    icon: flag
+    icon_color: "#ff8a7d"
+    about: 'Fast-paced real-time strategy in the terminal.'
+  - id: cmatrix
+    label: 'cmatrix'
+    exec: 'cmatrix'
+    mode: interactive
+    icon: digital-rain
+    icon_color: "#3dff6e"
+    about: 'The falling-code Matrix screen effect.'
+  - id: sl
+    label: 'sl (steam loco)'
+    exec: 'sl'
+    mode: interactive
+    icon: locomotive
+    icon_color: "#7dd4ff"
+    about: 'A steam locomotive for when you mistype ls.'

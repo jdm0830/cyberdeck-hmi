@@ -1,0 +1,22 @@
+# CyberDeckOS toolkit — Wordlists
+id: wordlists
+label: 'Wordlists'
+emoji: '📚'
+icon: book
+hue: "#ffc27d"
+order: 200
+tools:
+  - id: rockyou
+    label: 'locate rockyou'
+    exec: 'locate rockyou.txt 2>&1; ls -lh /usr/share/wordlists 2>&1 | head -n 20'
+    mode: capture
+    icon: doc-lines
+    icon_color: "#ffc27d"
+    about: 'Locate the rockyou wordlist and list installed wordlists.'
+  - id: cewl
+    label: 'cewl (ref)'
+    exec: 'cewl --help 2>&1 | head -n 20'
+    mode: capture
+    icon: spider-web
+    icon_color: "#ffb35e"
+    about: 'Spider a site to build a target-specific wordlist (reference).'

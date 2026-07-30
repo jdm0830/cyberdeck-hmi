@@ -1,0 +1,93 @@
+# CyberDeckOS toolkit — Hardware
+id: hw
+label: 'Hardware'
+emoji: '🔧'
+icon: chip-with-pins
+hue: "#ffb84d"
+order: 140
+tools:
+  - id: picocom
+    label: 'picocom (ref)'
+    exec: 'picocom --help 2>&1 | head -n 25'
+    mode: capture
+    icon: serial-plug
+    icon_color: "#ffb84d"
+    about: 'Minimal serial terminal for talking to devices (reference).'
+  - id: minicom
+    label: 'minicom (serial)'
+    exec: 'minicom'
+    mode: interactive
+    icon: terminal-chevron
+    icon_color: "#ffb84d"
+    about: 'Full-featured serial communication terminal.'
+  - id: screen
+    label: 'screen (ref)'
+    exec: 'screen --help 2>&1 | head -n 25'
+    mode: capture
+    icon: split-panes
+    icon_color: "#ffc266"
+    about: 'Terminal multiplexer, also a serial console (reference).'
+  - id: esptool
+    label: 'esptool (chip id)'
+    exec: 'esptool chip_id 2>&1 | head -n 25'
+    mode: capture
+    icon: chip-with-pins
+    icon_color: "#ffb84d"
+    about: 'Read the chip ID of a connected ESP device.'
+  - id: esptoolpy
+    label: 'esptool.py (ref)'
+    exec: 'esptool.py --help 2>&1 | head -n 25'
+    mode: capture
+    icon: chip-arc
+    icon_color: "#ffcf80"
+    about: 'Flash and query Espressif chips (reference).'
+  - id: avrdude
+    label: 'avrdude (ref)'
+    exec: 'avrdude 2>&1 | head -n 25'
+    mode: capture
+    icon: flash-arrow
+    icon_color: "#ffb84d"
+    about: 'Program AVR microcontroller flash and fuses (reference).'
+  - id: flashrom
+    label: 'flashrom (ref)'
+    exec: 'flashrom --help 2>&1 | head -n 25'
+    mode: capture
+    icon: lightning-bolt
+    icon_color: "#ffa733"
+    about: 'Read and write BIOS/SPI flash chips (reference).'
+  - id: openocd
+    label: 'openocd (ref)'
+    exec: 'openocd --help 2>&1 | head -n 25'
+    mode: capture
+    icon: jtag-pins
+    icon_color: "#ffb84d"
+    about: 'On-chip debugging over JTAG/SWD (reference).'
+  - id: i2cdetect
+    label: 'i2cdetect (buses)'
+    exec: 'i2cdetect -l'
+    mode: capture
+    root: true
+    icon: dot-grid
+    icon_color: "#ffb84d"
+    about: 'List the system''s I2C buses.'
+  - id: candump
+    label: 'candump (CAN)'
+    exec: 'candump any'
+    mode: interactive
+    icon: bus-taps
+    icon_color: "#ffb84d"
+    about: 'Dump traffic from a CAN bus.'
+  - id: cansniffer
+    label: 'cansniffer'
+    exec: 'cansniffer any'
+    mode: interactive
+    icon: magnifier-wave
+    icon_color: "#ffc266"
+    about: 'Show changing CAN-bus frames grouped by ID.'
+  - id: sigrok
+    label: 'sigrok-cli (scan)'
+    exec: 'sigrok-cli --scan 2>&1'
+    mode: capture
+    icon: logic-trace
+    icon_color: "#ffb84d"
+    about: 'Scan for connected logic analysers and scopes.'

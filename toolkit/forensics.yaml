@@ -1,0 +1,58 @@
+# CyberDeckOS toolkit — Forensics
+id: forensics
+label: 'Forensics'
+emoji: '🔬'
+icon: microscope
+hue: "#7dff5c"
+order: 90
+tools:
+  - id: binwalk
+    label: 'binwalk (ref)'
+    exec: 'binwalk --help 2>&1 | head -n 25'
+    mode: capture
+    icon: sig-scan
+    icon_color: "#7dff5c"
+    about: 'Find and extract embedded files in firmware images (reference).'
+  - id: foremost
+    label: 'foremost (ref)'
+    exec: 'foremost -h 2>&1 | head -n 25'
+    mode: capture
+    icon: carve-scissors
+    icon_color: "#9dff7d"
+    about: 'Recover files by header/footer carving (reference).'
+  - id: exiftool
+    label: 'exiftool (ref)'
+    exec: 'exiftool 2>&1 | head -n 25'
+    mode: capture
+    icon: photo-meta
+    icon_color: "#63e04a"
+    about: 'Read and edit media metadata (reference).'
+  - id: steghide
+    label: 'steghide (ref)'
+    exec: 'steghide --help 2>&1 | head -n 25'
+    mode: capture
+    icon: photo-lock
+    icon_color: "#8fff6e"
+    about: 'Hide or extract data inside images and audio (reference).'
+  - id: scalpel
+    label: 'scalpel (ref)'
+    exec: 'scalpel -h 2>&1 | head -n 25'
+    mode: capture
+    icon: scalpel-blade
+    icon_color: "#6bdd52"
+    about: 'Fast file carver driven by a header database (reference).'
+  - id: testdisk
+    label: 'testdisk'
+    exec: 'testdisk'
+    mode: interactive
+    root: true
+    icon: disk-wrench
+    icon_color: "#a8ff8c"
+    about: 'Recover lost partitions and repair boot sectors.'
+  - id: ddrescue
+    label: 'ddrescue (ref)'
+    exec: 'ddrescue --help 2>&1 | head -n 25'
+    mode: capture
+    icon: disk-clone
+    icon_color: "#5ecc47"
+    about: 'Clone failing drives, retrying only the bad areas (reference).'

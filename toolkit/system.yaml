@@ -1,0 +1,66 @@
+# CyberDeckOS toolkit — System
+id: system
+label: 'System'
+emoji: '🖥'
+icon: monitor
+hue: "#6cc0ff"
+order: 130
+tools:
+  - id: htop
+    label: 'htop'
+    exec: 'htop'
+    mode: interactive
+    icon: bars-rising
+    icon_color: "#6cc0ff"
+    about: 'Interactive process and resource viewer.'
+  - id: btop
+    label: 'btop'
+    exec: 'btop'
+    mode: interactive
+    icon: gauge
+    icon_color: "#4fb3ff"
+    about: 'Modern resource monitor with graphs.'
+  - id: iotop
+    label: 'iotop'
+    exec: 'iotop'
+    mode: interactive
+    root: true
+    icon: arrows-updown
+    icon_color: "#7fcaff"
+    about: 'Live per-process disk I/O monitor.'
+  - id: lsof
+    label: 'lsof (net)'
+    exec: 'lsof -i -n -P 2>/dev/null | head -n 40'
+    mode: capture
+    root: true
+    icon: nodes-link
+    icon_color: "#6cc0ff"
+    about: 'List open files, filtered to network connections.'
+  - id: dmesg
+    label: 'dmesg (err/warn)'
+    exec: 'dmesg --level=err,warn 2>&1 | tail -n 40'
+    mode: capture
+    icon: warn-triangle
+    icon_color: "#6cc0ff"
+    about: 'Show recent kernel errors and warnings.'
+  - id: journal
+    label: 'journal (last 40)'
+    exec: 'journalctl -n 40 --no-pager'
+    mode: capture
+    icon: list-lines
+    icon_color: "#6cc0ff"
+    about: 'Show the last 40 lines of the systemd journal.'
+  - id: disks
+    label: 'disk usage'
+    exec: 'df -h -x tmpfs -x devtmpfs; echo; lsblk -o NAME,SIZE,TYPE,MOUNTPOINT'
+    mode: capture
+    icon: hard-disk
+    icon_color: "#8fd4ff"
+    about: 'Show filesystem usage and the block-device tree.'
+  - id: sensors
+    label: 'sensors'
+    exec: 'sensors'
+    mode: capture
+    icon: thermometer
+    icon_color: "#6cc0ff"
+    about: 'Read hardware temperature and voltage sensors.'

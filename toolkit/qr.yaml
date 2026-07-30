@@ -1,0 +1,43 @@
+# CyberDeckOS toolkit — QR & Encode
+id: qr
+label: 'QR & Encode'
+emoji: '🔳'
+icon: qr-grid
+hue: "#d0d0ff"
+order: 190
+tools:
+  - id: qrencode
+    label: 'qrencode (text→QR)'
+    exec: 'qrencode -t ANSIUTF8 CyberDeckOS'
+    mode: capture
+    icon: qr-grid
+    icon_color: "#d0d0ff"
+    about: 'Turn text into a QR code drawn in the terminal.'
+  - id: zbarcam
+    label: 'zbarcam (scan cam)'
+    exec: 'zbarcam'
+    mode: interactive
+    icon: camera
+    icon_color: "#c2c8ff"
+    about: 'Scan QR codes and barcodes from a camera.'
+  - id: zbarimg
+    label: 'zbarimg (ref)'
+    exec: 'zbarimg --help 2>&1 | head -n 20'
+    mode: capture
+    icon: barcode
+    icon_color: "#dcd6ff"
+    about: 'Decode QR codes and barcodes from an image (reference).'
+  - id: base64
+    label: 'base64 (ref)'
+    exec: 'base64 --help 2>&1 | head -n 20'
+    mode: capture
+    icon: swap-arrows
+    icon_color: "#b8c4ff"
+    about: 'Encode or decode base64 data (reference).'
+  - id: xxd
+    label: 'xxd (ref)'
+    exec: 'xxd --help 2>&1 | head -n 20'
+    mode: capture
+    icon: hexagon
+    icon_color: "#d8ccff"
+    about: 'Make or reverse a hex dump (reference).'
