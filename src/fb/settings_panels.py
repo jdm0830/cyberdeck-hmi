@@ -33,6 +33,7 @@ repaints.
 from __future__ import annotations
 
 import contextlib
+import os
 from typing import Any
 
 from src.fb import layout
@@ -266,9 +267,17 @@ def display_screen() -> dict[str, Any]:
         percent = 0
     writable = device.writable
 
+    from src.fb.input import DEFAULT_CAL
+
+    calibrated = "yes" if os.path.exists(DEFAULT_CAL) else "NOT CALIBRATED"
+    # The step size / read-only state rides on the Brightness row rather than a
+    # separate hint line: adding the calibrate button used the last of the body,
+    # and a row the page already has costs no height.
+    brightness = f"{percent}%  ({BRIGHTNESS_STEP}% steps)" if writable else f"{percent}%  (read-only)"
     rows: list[_Row] = [
         ("Device", _clip(device.name, 22), None),
-        ("Brightness", f"{percent}%", None),
+        ("Brightness", brightness, None),
+        ("Touch cal", calibrated, None),
     ]
     strip_y = layout.BODY_Y + len(rows) * ROW_STEP + layout.GAP
     regions = [
@@ -278,9 +287,13 @@ def display_screen() -> dict[str, Any]:
             strip_y,
             h=44,
         ),
-        _hint(
-            f"{BRIGHTNESS_STEP}% steps" if writable else "read-only (needs root)",
+        # Calibration is a TOOL, not a one-shot install step: panels drift, screens
+        # get replaced, and a rushed first-run pass should be redoable without
+        # knowing a systemctl incantation.
+        *_strip(
+            [("cal", "CALIBRATE TOUCH", "set:display:calibrate")],
             strip_y + 44 + layout.GAP,
+            h=44,
         ),
     ]
     return _page("display", "DISPLAY", regions)
@@ -672,6 +685,11 @@ def set_command(rest: str) -> tuple[str, str] | None:
     """
     from src.services import vpn
 
+    if rest == "display:calibrate":
+        # Goes through systemd rather than exec'ing the calibrator here: it needs
+        # sole ownership of /dev/fb0, and the unit's Conflicts=fb-hmi hands the
+        # panel over and its ExecStopPost hands it back however calibration ends.
+        return "systemctl start fb-calibrate.service", "calibrate touch"
     if rest == "vpn:up":
         return vpn.UP_COMMAND, "tailscale up"
     if rest == "vpn:down":

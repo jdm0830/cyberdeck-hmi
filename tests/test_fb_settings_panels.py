@@ -425,3 +425,34 @@ def test_sysinfo_survives_unreadable_proc(monkeypatch: pytest.MonkeyPatch) -> No
     )
     values = [r.text["value"] for r in _resolve(sp.sysinfo_screen()).regions if r.text]
     assert "Telemetry unavailable" in values
+
+
+def test_display_page_offers_touch_calibration():
+    """Calibration must be a user-reachable tool, not a hidden first-run step.
+
+    Panels drift, screens get replaced, and a rushed first-run pass has to be
+    redoable without knowing a systemctl incantation.
+    """
+    from src.fb.settings_panels import display_screen, set_command
+
+    scr = display_screen()
+    actions = [
+        r["touch"]["action"] for r in scr["regions"] if isinstance(r.get("touch"), dict)
+    ]
+    assert "set:display:calibrate" in actions
+
+    # It goes through systemd, not an in-process exec: the calibrator needs sole
+    # ownership of /dev/fb0, which the HMI is currently holding.
+    cmd = set_command("display:calibrate")
+    assert cmd is not None
+    assert "fb-calibrate" in cmd[0]
+
+
+def test_display_page_reports_whether_touch_is_calibrated(monkeypatch):
+    from src.fb.settings_panels import display_screen
+
+    monkeypatch.setattr("os.path.exists", lambda p: False)
+    values = " ".join(
+        str(r.get("text", {}).get("value", "")) for r in display_screen()["regions"]
+    )
+    assert "NOT CALIBRATED" in values
