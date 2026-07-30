@@ -5,10 +5,20 @@ Documentation=file:///opt/cyberdeck-tui/deploy/fb_touch_calibrate.py
 # not on the build. It cannot be baked into an image or copied between decks, so
 # every deck calibrates itself once, on its own glass, the first time it boots.
 #
-# Runs BEFORE the HMI and Conflicts with it: both drive /dev/fb0 directly, and
-# two writers on a bit-banged fbtft panel is the flood that wedges the kernel.
+# Ordering ONLY — deliberately NOT Conflicts=fb-hmi.service.
+#
+# Both units are WantedBy=multi-user.target, so a Conflicts= puts two conflicting
+# jobs in one transaction and systemd resolves it by silently DELETING one. It
+# deleted fb-hmi's: the deck booted to a blank panel with no error and no journal
+# entry, and fb-hmi showed ConditionResult=no having never been evaluated.
+# Observed 2026-07-30; same failure shape as the deck-input ordering cycle.
+#
+# Before= is sufficient anyway. This is Type=oneshot, so fb-hmi waits for
+# calibration to finish, and at boot there is no running HMI to conflict with.
+# (fb-calibrate.service, started on demand from Settings, DOES need Conflicts=
+# because the HMI is running then — and it is not pulled in by any target, so it
+# creates no transaction conflict.)
 Before=fb-hmi.service
-Conflicts=fb-hmi.service
 After=basic.target deck-input.service
 Wants=deck-input.service
 # The only gate: once a calibration exists, never run again.
