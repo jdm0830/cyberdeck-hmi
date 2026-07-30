@@ -35,6 +35,7 @@ from __future__ import annotations
 
 import argparse
 import logging
+import os
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -46,6 +47,7 @@ from src.fb.canvas import start_numpy_preload
 from src.fb.colors import ColorStore, resolve_color
 from src.fb.compositor import Compositor
 from src.fb.input import (
+    DEFAULT_CAL,
     Back,
     Event,
     InputReader,
@@ -1519,6 +1521,14 @@ def main(argv: list[str] | None = None) -> None:
         logger.info("boot splash: mode=%s %ss", boot_cfg.mode, boot_cfg.seconds)
         play_boot_splash(fb, boot_cfg, reader=reader)
     runtime.show(entry, push=False)
+    # First run on an uncalibrated deck: go straight into calibration rather than
+    # handing the user a panel whose taps land in the wrong place. This is the
+    # ONLY first-run path — there is no separate calibration service and no second
+    # implementation to drift from this one. The HMI installs, starts, and
+    # calibrates itself.
+    if not os.path.exists(DEFAULT_CAL):
+        logger.info("no touch calibration at %s — starting first-run calibration", DEFAULT_CAL)
+        runtime._start_calibration()
     try:
         runtime.run()
     except KeyboardInterrupt:

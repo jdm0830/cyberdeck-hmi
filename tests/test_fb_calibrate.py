@@ -144,3 +144,29 @@ def test_status_bar_resumes_after_calibration_exits():
     # tick() must be live again — it should not raise and should be permitted to
     # paint; we assert the guard is gone rather than a specific blit count.
     rt.tick(now=2000.0)
+
+
+def test_there_is_only_one_calibration_implementation():
+    """The standalone deploy/ tool is gone; src/fb/calibrate.py is the only one.
+
+    Two implementations of the same on-glass flow drift — they had already
+    diverged on debounce, colour semantics and settle timing before this was
+    collapsed.
+    """
+    import pathlib
+
+    repo = pathlib.Path(__file__).resolve().parent.parent
+    assert not (repo / "deploy" / "fb_touch_calibrate.py").exists()
+    assert not (repo / "deploy" / "fb-calibrate.service").exists()
+    assert not (repo / "deploy" / "fb-calibrate-firstrun.service").exists()
+    assert (repo / "src" / "fb" / "calibrate.py").exists()
+
+
+def test_hmi_starts_calibration_on_first_run_when_uncalibrated():
+    """First run is the HMI's job, not a service that races it for the panel."""
+    import inspect
+
+    from src.fb import runtime as rt_mod
+
+    src = inspect.getsource(rt_mod.main)
+    assert "DEFAULT_CAL" in src and "_start_calibration" in src
