@@ -30,6 +30,7 @@ framebuffer dependency and are unit-tested against ``raw_to_pixel``.
 from __future__ import annotations
 
 import argparse
+import contextlib
 
 # Corner order the user is prompted through; also the order solve_cal expects.
 CORNERS = ("TOP-LEFT", "TOP-RIGHT", "BOTTOM-RIGHT", "BOTTOM-LEFT")
@@ -123,12 +124,39 @@ def _draw_target(fb, canvas, font, px: int, py: int, prompt: str) -> None:  # no
     fb.blit_full(canvas.to_rgb565())
 
 
+# A resistive panel bounces, and a calibration target is easy to brush past with
+# a stray finger. Without these floors ONE spurious SYN frame counted as a tap and
+# silently consumed a target — the fit is then built from a point the user never
+# aimed at, and the whole calibration is quietly wrong.
+TAP_MIN_SAMPLES = 4  # a single-frame blip is not a tap
+TAP_MIN_SECONDS = 0.05  # neither is a contact shorter than 50 ms
+TAP_MAX_SPREAD = 400  # raw ADC units; wider means a drag, not a point
+TAP_SETTLE_SECONDS = 0.45  # ignore everything for this long after accepting one
+
+
+def _tap_qualifies(n_samples: int, duration: float, spread: int) -> bool:
+    """Is a completed press a deliberate tap on a target?
+
+    Pure decision logic, split out so it is testable without a touchscreen.
+    """
+    return (
+        n_samples >= TAP_MIN_SAMPLES
+        and duration >= TAP_MIN_SECONDS
+        and spread <= TAP_MAX_SPREAD
+    )
+
+
 def _collect_tap(touch, buttons=None) -> tuple[int, int] | None:  # noqa: ANN001
-    """Block until one press+release; return the averaged raw (x, y).
+    """Block until one *deliberate* press+release; return the averaged raw (x, y).
+
+    Rejects blips, brushes and drags (see :func:`_tap_qualifies`) and then ignores
+    input for :data:`TAP_SETTLE_SECONDS`, so a release bounce or a stray second
+    tap cannot fall through onto the next target.
 
     Returns ``None`` if ``esc`` is pressed on the buttons device (abort).
     """
     import selectors
+    import time
 
     from evdev import ecodes
 
@@ -140,6 +168,7 @@ def _collect_tap(touch, buttons=None) -> tuple[int, int] | None:  # noqa: ANN001
     ys: list[int] = []
     rx = ry = 0
     touching = False
+    started = 0.0
     while True:
         for key, _ in sel.select():
             dev = touch if key.data == "touch" else buttons
@@ -153,13 +182,41 @@ def _collect_tap(touch, buttons=None) -> tuple[int, int] | None:  # noqa: ANN001
                 elif ev.type == ecodes.EV_ABS and ev.code == ecodes.ABS_Y:
                     ry = ev.value
                 elif ev.type == ecodes.EV_KEY and ev.code == ecodes.BTN_TOUCH:
+                    if ev.value == 1 and not touching:
+                        started = time.monotonic()
                     touching = ev.value == 1
                 elif ev.type == ecodes.EV_SYN and ev.code == ecodes.SYN_REPORT:
                     if touching:
                         xs.append(rx)
                         ys.append(ry)
                     elif xs and ys:
-                        return sum(xs) // len(xs), sum(ys) // len(ys)
+                        duration = time.monotonic() - started if started else 0.0
+                        spread = max(max(xs) - min(xs), max(ys) - min(ys))
+                        if _tap_qualifies(len(xs), duration, spread):
+                            result = (sum(xs) // len(xs), sum(ys) // len(ys))
+                            _drain(sel, touch, buttons, TAP_SETTLE_SECONDS)
+                            return result
+                        # Not a real tap. Drop it and keep waiting on this target
+                        # rather than advancing on a brush.
+                        xs.clear()
+                        ys.clear()
+                        started = 0.0
+
+
+def _drain(sel, touch, buttons, seconds: float) -> None:  # noqa: ANN001
+    """Swallow all input for *seconds* so a bounce cannot hit the next target."""
+    import time
+
+    end = time.monotonic() + seconds
+    while True:
+        remaining = end - time.monotonic()
+        if remaining <= 0:
+            return
+        for key, _ in sel.select(timeout=remaining):
+            dev = touch if key.data == "touch" else buttons
+            with contextlib.suppress(OSError):
+                for _ev in dev.read():
+                    pass
 
 
 def _targets(width: int, height: int, inset: int) -> list[tuple[int, int]]:

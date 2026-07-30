@@ -91,3 +91,37 @@ def test_fit_axis_degenerate_is_safe() -> None:
 def test_solve_cal_requires_four_samples() -> None:
     with pytest.raises(ValueError, match="4 corner samples"):
         solve_cal([(1, 1), (2, 2)], PANEL, INSET)
+
+
+# --- stray-tap rejection ------------------------------------------------------
+
+
+def test_blip_is_not_a_tap():
+    """One spurious SYN frame used to consume a calibration target silently."""
+    from deploy.fb_touch_calibrate import _tap_qualifies
+
+    assert _tap_qualifies(1, 0.20, 10) is False  # single frame
+    assert _tap_qualifies(2, 0.20, 10) is False  # still a blip
+
+
+def test_brush_is_not_a_tap():
+    from deploy.fb_touch_calibrate import _tap_qualifies
+
+    assert _tap_qualifies(8, 0.02, 10) is False  # 20 ms contact
+    assert _tap_qualifies(20, 0.50, 900) is False  # dragged across the panel
+
+
+def test_deliberate_tap_is_accepted():
+    from deploy.fb_touch_calibrate import _tap_qualifies
+
+    assert _tap_qualifies(8, 0.15, 60) is True
+
+
+def test_thresholds_are_reachable_by_a_human():
+    """Guard against tightening these into something nobody can satisfy."""
+    from deploy import fb_touch_calibrate as cal
+
+    assert cal.TAP_MIN_SECONDS <= 0.10  # a quick tap is ~80-150 ms
+    assert cal.TAP_MIN_SAMPLES <= 6  # ADS7846 reports fast; 4 is ~a few ms
+    assert cal.TAP_SETTLE_SECONDS >= 0.25  # long enough to swallow a bounce
+    assert cal.TAP_SETTLE_SECONDS <= 1.0  # short enough not to feel broken
