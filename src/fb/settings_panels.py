@@ -685,11 +685,6 @@ def set_command(rest: str) -> tuple[str, str] | None:
     """
     from src.services import vpn
 
-    if rest == "display:calibrate":
-        # Goes through systemd rather than exec'ing the calibrator here: it needs
-        # sole ownership of /dev/fb0, and the unit's Conflicts=fb-hmi hands the
-        # panel over and its ExecStopPost hands it back however calibration ends.
-        return "systemctl start fb-calibrate.service", "calibrate touch"
     if rest == "vpn:up":
         return vpn.UP_COMMAND, "tailscale up"
     if rest == "vpn:down":

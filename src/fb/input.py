@@ -40,7 +40,7 @@ import contextlib
 import json
 import selectors
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Protocol
 
 if TYPE_CHECKING:
@@ -113,10 +113,18 @@ KEY_A = 30  # start of the home row; used only as a keyboard-capability probe
 
 @dataclass(frozen=True)
 class TouchTap:
-    """A finger tap at a calibrated panel pixel."""
+    """A finger tap at a calibrated panel pixel.
+
+    ``raw`` is the uncalibrated ADC sample the tap came from, carried so the
+    calibration screen can fit a new mapping from inside the running HMI instead
+    of a separate process seizing /dev/fb0. None for synthetic taps in tests.
+    """
 
     x: int
     y: int
+    # compare=False: raw is provenance, not identity. Every consumer cares where
+    # the tap landed, and tests construct expected taps by position.
+    raw: tuple[int, int] | None = field(default=None, compare=False)
 
 
 @dataclass(frozen=True)
@@ -466,6 +474,7 @@ class InputReader:
         self._ry = 0
         self._pressed = False
         self._down: tuple[int, int] | None = None
+        self._down_raw: tuple[int, int] | None = None
         # keyboard modifier state; pointer accumulators
         self._mods = {"shift": False, "ctrl": False, "alt": False}
         self._ax = 0
@@ -650,9 +659,11 @@ class InputReader:
             elif ev.type == EV_SYN and ev.code == SYN_REPORT:
                 if self._pressed and self._down is None:
                     self._down = raw_to_pixel(self._rx, self._ry, self.cal, self.width, self.height)
+                    self._down_raw = (self._rx, self._ry)
                 elif not self._pressed and self._down is not None:
-                    taps.append(TouchTap(*self._down))
+                    taps.append(TouchTap(*self._down, raw=self._down_raw))
                     self._down = None
+                    self._down_raw = None
         return taps
 
     def _controller_events(self, events: list[Any]) -> list[Event]:

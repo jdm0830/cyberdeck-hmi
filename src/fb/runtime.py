@@ -215,6 +215,9 @@ class Runtime:
         self._last_focus_blit = 0.0  # monotonic time of the last focus repaint
         self._nav_at = 0.0  # monotonic time of the last nav event (debounce)
         self.modal: ScreenDef | None = None  # resolved overlay while a dialog is open
+        # Touch calibration runs as a SCREEN in this loop, not a separate process
+        # seizing /dev/fb0 — see src/fb/calibrate.py for why that matters.
+        self.calibration = None
         self._modal_cb: Callable[[bool], None] | None = None
         self.running = False
 
@@ -520,6 +523,8 @@ class Runtime:
         elif action.startswith("run:"):
             _, cat_id, tool_id = action.split(":", 2)
             self._open_terminal(cat_id, tool_id)
+        elif action == "set:display:calibrate":
+            self._start_calibration()
         elif action.startswith("get:"):
             _, cat_id, tool_id = action.split(":", 2)
             self._confirm_install(cat_id, tool_id)
@@ -885,6 +890,87 @@ class Runtime:
             else:
                 self.terminal.send(key_to_bytes(event))
 
+    # --- touch calibration ----------------------------------------------------
+
+    def _start_calibration(self) -> None:
+        """Enter the calibration screen (four targets, then a verify pass)."""
+        from src.fb.calibrate import Calibration
+
+        self.calibration = Calibration(self.fb.width, self.fb.height)
+        self._render_calibration()
+
+    def _handle_calibration(self, event: Event) -> None:
+        """Feed taps to the state machine; Back finishes or aborts."""
+        from src.fb.calibrate import write_cal
+        from src.fb.input import DEFAULT_CAL, load_cal
+
+        cal_state = self.calibration
+        assert cal_state is not None
+        if isinstance(event, Back | Soft):
+            if cal_state.verifying and cal_state.cal is not None:
+                write_cal(cal_state.cal, DEFAULT_CAL)
+                # Adopt it immediately: the next tap should use the new mapping,
+                # not wait for a restart.
+                self.reader.cal = load_cal(DEFAULT_CAL)
+                logger.info("touch calibration saved: %s", cal_state.cal)
+            self.calibration = None
+            self._render_page()
+            return
+        if isinstance(event, TouchTap):
+            if cal_state.verifying:
+                # Show where the NEW calibration maps this tap. reader.cal is
+                # still the old one, so map it here rather than trusting x/y.
+                if event.raw is not None and cal_state.cal is not None:
+                    from src.fb.input import raw_to_pixel
+
+                    cal_state.dots.append(
+                        raw_to_pixel(*event.raw, cal_state.cal, self.fb.width, self.fb.height)
+                    )
+            else:
+                cal_state.feed(event.raw)
+            self._render_calibration()
+
+    def _render_calibration(self) -> None:
+        """Paint the target (or the verify dots) straight onto the canvas.
+
+        Direct drawing rather than regions: a crosshair and ring are not
+        expressible as fills or text, and the terminal already sets the precedent
+        for painting the canvas directly.
+        """
+        from src.fb.colors import resolve_color
+        from src.fb.compositor import _load_font
+
+        cal_state = self.calibration
+        if cal_state is None:
+            return
+        canvas = self.comp.canvas
+        w, h = self.fb.width, self.fb.height
+        bg = resolve_color("bg")
+        text = resolve_color("text")
+        # Colour means "tap me"; grey would read as a dead screen.
+        accent = resolve_color("accent")
+        canvas.fill_rect(0, 0, w, h, bg)
+        draw = canvas.draw
+        font = _load_font(12)
+
+        target = cal_state.target
+        if target is not None:
+            px, py = target
+            draw.line((0, py, w, py), fill=accent, width=1)
+            draw.line((px, 0, px, h), fill=accent, width=1)
+            r = 16
+            draw.ellipse((px - r, py - r, px + r, py + r), outline=accent, width=3)
+            draw.ellipse((px - 3, py - 3, px + 3, py + 3), fill=accent)
+        for dx, dy in cal_state.dots:
+            draw.ellipse((dx - 5, dy - 5, dx + 5, dy + 5), fill=resolve_color("accent2"))
+
+        label = cal_state.label
+        bb = draw.textbbox((0, 0), label, font=font)
+        tx = max(0, (w - (bb[2] - bb[0])) // 2)
+        ty = h // 2 - 8 if (target is None or target[1] > h // 2) else h // 2 + 8
+        draw.text((tx, ty), label, font=font, fill=text)
+        self.fb.blit_full(canvas.to_rgb565())
+
     def _confirm_install(self, cat_id: str, tool_id: str) -> None:
         """Offer to install ONE tool, then run the install in the PTY terminal.
 
@@ -1122,6 +1208,9 @@ class Runtime:
         self._activity = self._now()
         if self.saver is not None and self.saver.active:
             self._wake()  # the event that wakes the panel is consumed, not acted on
+            return
+        if self.calibration is not None:
+            self._handle_calibration(event)
             return
         if self.terminal is not None:
             self._handle_terminal(event)
