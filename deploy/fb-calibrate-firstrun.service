@@ -1,0 +1,35 @@
+[Unit]
+Description=CyberDeck first-run touch calibration (on glass)
+Documentation=file:///opt/cyberdeck-tui/deploy/fb_touch_calibrate.py
+# Touch calibration is PER UNIT — it depends on the individual resistive panel,
+# not on the build. It cannot be baked into an image or copied between decks, so
+# every deck calibrates itself once, on its own glass, the first time it boots.
+#
+# Runs BEFORE the HMI and Conflicts with it: both drive /dev/fb0 directly, and
+# two writers on a bit-banged fbtft panel is the flood that wedges the kernel.
+Before=fb-hmi.service
+Conflicts=fb-hmi.service
+After=basic.target deck-input.service
+Wants=deck-input.service
+# The only gate: once a calibration exists, never run again.
+ConditionPathExists=!/etc/cyberdeck/touch-cal.json
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+WorkingDirectory=/opt/cyberdeck-tui
+# Same framebuffer preparation fb-hmi needs: unbind the console from the fb so it
+# cannot co-drive the deferred-io path, and prime the buffer with one plain
+# write() — a fresh defio buffer hangs on the first page fault otherwise.
+ExecStartPre=-/bin/sh -c 'for v in /sys/class/vtconsole/vtcon*; do case "$(cat "$v/name" 2>/dev/null)" in *rame*buffer*) echo 0 > "$v/bind";; esac; done; dd if=/dev/zero of=/dev/fb0 bs=153600 count=1 2>/dev/null'
+ExecStart=/opt/cyberdeck-tui/.venv/bin/python -u -m deploy.fb_touch_calibrate
+# Do not strand the deck at a calibration screen it cannot complete: on failure
+# or a missed tap, give up and let fb-hmi start on the defaults. The user can
+# rerun it deliberately (see deploy/README.md).
+TimeoutStartSec=600
+SuccessExitStatus=0 1
+StandardOutput=journal+console
+StandardError=journal+console
+
+[Install]
+WantedBy=multi-user.target
