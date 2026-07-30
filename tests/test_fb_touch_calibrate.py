@@ -125,3 +125,47 @@ def test_thresholds_are_reachable_by_a_human():
     assert cal.TAP_MIN_SAMPLES <= 6  # ADS7846 reports fast; 4 is ~a few ms
     assert cal.TAP_SETTLE_SECONDS >= 0.25  # long enough to swallow a bounce
     assert cal.TAP_SETTLE_SECONDS <= 1.0  # short enough not to feel broken
+
+
+# --- visual feedback ----------------------------------------------------------
+
+
+def test_target_states_use_distinct_colours():
+    """Grey until touched, colour on contact, filled halo on accept.
+
+    A calibration tap has no tactile feedback and the settle window is dead time,
+    so the target itself has to say what the panel is seeing.
+    """
+    from unittest.mock import MagicMock
+
+    from deploy.fb_touch_calibrate import (
+        TARGET_ACCEPTED,
+        TARGET_HOOKED,
+        TARGET_IDLE,
+        _draw_target,
+    )
+
+    seen = {}
+    for state in (TARGET_IDLE, TARGET_HOOKED, TARGET_ACCEPTED):
+        fb, canvas, font = MagicMock(width=320, height=240), MagicMock(), MagicMock()
+        _draw_target(fb, canvas, font, 100, 100, "tap", state)
+        # The ring colour is the outline= of the first ellipse drawn.
+        ellipses = [c for c in canvas.draw.ellipse.call_args_list]
+        seen[state] = ellipses[0].kwargs.get("outline")
+        assert fb.blit_full.called, f"{state} must actually paint"
+
+    assert seen[TARGET_IDLE] != seen[TARGET_HOOKED], "idle and hooked look the same"
+    assert seen[TARGET_HOOKED] != seen[TARGET_ACCEPTED], "hooked and accepted look the same"
+
+
+def test_accepted_target_draws_the_extra_halo():
+    from unittest.mock import MagicMock
+
+    from deploy.fb_touch_calibrate import TARGET_ACCEPTED, TARGET_HOOKED, _draw_target
+
+    counts = {}
+    for state in (TARGET_HOOKED, TARGET_ACCEPTED):
+        fb, canvas, font = MagicMock(width=320, height=240), MagicMock(), MagicMock()
+        _draw_target(fb, canvas, font, 100, 100, "tap", state)
+        counts[state] = canvas.draw.ellipse.call_count
+    assert counts[TARGET_ACCEPTED] > counts[TARGET_HOOKED]

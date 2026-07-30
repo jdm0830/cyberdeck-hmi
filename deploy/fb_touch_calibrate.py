@@ -99,23 +99,48 @@ def solve_cal(
 # ── on-glass driver (deck only: needs /dev/fb0 + evdev) ──────────────────────
 
 
-def _draw_target(fb, canvas, font, px: int, py: int, prompt: str) -> None:  # noqa: ANN001
-    """Paint a crosshair + ring target at (px, py) with a prompt, and blit."""
+# Target states, and what the user learns from each. A calibration tap gives no
+# tactile feedback and the settle window is deliberately dead, so without this the
+# only way to know whether a tap registered is to watch whether the target moves.
+#   idle     grey            "waiting for you"
+#   hooked   accent          "contact — I can see your finger"
+#   accepted accent2 filled  "got it, lift off"
+TARGET_IDLE = "idle"
+TARGET_HOOKED = "hooked"
+TARGET_ACCEPTED = "accepted"
+
+
+def _draw_target(  # noqa: ANN001
+    fb, canvas, font, px: int, py: int, prompt: str, state: str = TARGET_IDLE
+) -> None:
+    """Paint a crosshair + ring target at (px, py) with a prompt, and blit.
+
+    *state* colours the target: grey until the panel reports contact, accent while
+    a touch is being collected, accent2 once it has been accepted.
+    """
     from src.fb.colors import resolve_color
 
     w, h = fb.width, fb.height
     bg = resolve_color("bg")
-    accent = resolve_color("accent")
     muted = resolve_color("muted")
     text = resolve_color("text")
+    if state == TARGET_HOOKED:
+        ring = resolve_color("accent")
+    elif state == TARGET_ACCEPTED:
+        ring = resolve_color("accent2")
+    else:
+        ring = muted  # grey: nothing has touched it yet
     canvas.fill_rect(0, 0, w, h, bg)
     draw = canvas.draw
     # thin full-length crosshair so the eye is led straight to the target
     draw.line((0, py, w, py), fill=muted, width=1)
     draw.line((px, 0, px, h), fill=muted, width=1)
     r = 16
-    draw.ellipse((px - r, py - r, px + r, py + r), outline=accent, width=3)
-    draw.ellipse((px - 3, py - 3, px + 3, py + 3), fill=accent)
+    draw.ellipse((px - r, py - r, px + r, py + r), outline=ring, width=3)
+    draw.ellipse((px - 3, py - 3, px + 3, py + 3), fill=ring)
+    # A filled halo on accept, so "registered" reads at a glance from arm's length.
+    if state == TARGET_ACCEPTED:
+        draw.ellipse((px - r - 5, py - r - 5, px + r + 5, py + r + 5), outline=ring, width=2)
     # prompt, centred, kept clear of the target
     bb = draw.textbbox((0, 0), prompt, font=font)
     tx = (w - (bb[2] - bb[0])) // 2
@@ -146,17 +171,25 @@ def _tap_qualifies(n_samples: int, duration: float, spread: int) -> bool:
     )
 
 
-def _collect_tap(touch, buttons=None) -> tuple[int, int] | None:  # noqa: ANN001
+def _collect_tap(touch, buttons=None, on_state=None) -> tuple[int, int] | None:  # noqa: ANN001
     """Block until one *deliberate* press+release; return the averaged raw (x, y).
 
     Rejects blips, brushes and drags (see :func:`_tap_qualifies`) and then ignores
     input for :data:`TAP_SETTLE_SECONDS`, so a release bounce or a stray second
     tap cannot fall through onto the next target.
 
+    ``on_state(state)`` is called as the target changes between idle / hooked /
+    accepted, so the UI can show that a tap landed — there is no tactile feedback
+    on this panel and the settle window is deliberately dead time.
+
     Returns ``None`` if ``esc`` is pressed on the buttons device (abort).
     """
     import selectors
     import time
+
+    def _state(name: str) -> None:
+        if on_state is not None:
+            on_state(name)
 
     from evdev import ecodes
 
@@ -184,6 +217,9 @@ def _collect_tap(touch, buttons=None) -> tuple[int, int] | None:  # noqa: ANN001
                 elif ev.type == ecodes.EV_KEY and ev.code == ecodes.BTN_TOUCH:
                     if ev.value == 1 and not touching:
                         started = time.monotonic()
+                        _state(TARGET_HOOKED)  # colour up: contact seen
+                    elif ev.value == 0 and touching and not xs:
+                        _state(TARGET_IDLE)  # lifted with nothing collected
                     touching = ev.value == 1
                 elif ev.type == ecodes.EV_SYN and ev.code == ecodes.SYN_REPORT:
                     if touching:
@@ -194,13 +230,17 @@ def _collect_tap(touch, buttons=None) -> tuple[int, int] | None:  # noqa: ANN001
                         spread = max(max(xs) - min(xs), max(ys) - min(ys))
                         if _tap_qualifies(len(xs), duration, spread):
                             result = (sum(xs) // len(xs), sum(ys) // len(ys))
+                            # Show the accept BEFORE the settle drain, so the dead
+                            # time reads as confirmation rather than a hang.
+                            _state(TARGET_ACCEPTED)
                             _drain(sel, touch, buttons, TAP_SETTLE_SECONDS)
                             return result
-                        # Not a real tap. Drop it and keep waiting on this target
-                        # rather than advancing on a brush.
+                        # Not a real tap. Drop it, drop back to grey, and keep
+                        # waiting on this target rather than advancing on a brush.
                         xs.clear()
                         ys.clear()
                         started = 0.0
+                        _state(TARGET_IDLE)
 
 
 def _drain(sel, touch, buttons, seconds: float) -> None:  # noqa: ANN001
@@ -284,8 +324,17 @@ def main(argv: list[str] | None = None) -> int:
     try:
         samples: list[tuple[int, int]] = []
         for (px, py), name in zip(_targets(fb.width, fb.height, args.inset), CORNERS, strict=True):
-            _draw_target(fb, canvas, font, px, py, f"Tap the target: {name}")
-            raw = _collect_tap(touch, buttons)
+            prompt = f"Tap the target: {name}"
+            _draw_target(fb, canvas, font, px, py, prompt, TARGET_IDLE)
+
+            # Repaint on every state change so the target is grey until the panel
+            # reports contact, colours while the touch is being collected, and
+            # fills on accept. Without it the settle window looks like a hang and
+            # a rejected brush looks identical to a missed tap.
+            def _repaint(state: str, _px: int = px, _py: int = py, _p: str = prompt) -> None:
+                _draw_target(fb, canvas, font, _px, _py, _p, state)
+
+            raw = _collect_tap(touch, buttons, on_state=_repaint)
             if raw is None:
                 print("aborted", flush=True)
                 return 1
