@@ -105,11 +105,14 @@ def _tiles(grid: RegionDef, items: list[ItemDef], page: int) -> list[RegionDef]:
             # icon on the left, label left-aligned in the remaining width
             isize = min(tile_h - 8, 28)
             pad = 8
-            # icon keeps its own per-name hue (playful colour), unless the item
-            # explicitly overrides the tile colour for both.
+            # The icon carries its own hue (playful colour), independent of the
+            # label: `icon_color` tints just the glyph; a bare `color` (no
+            # `icon_color`) tints both, so the old single-colour tiles are
+            # unchanged.
             icon_spec = {"name": item.icon}
-            if item.color:
-                icon_spec["color"] = item.color
+            icon_hue = item.icon_color or item.color
+            if icon_hue:
+                icon_spec["color"] = icon_hue
             out.append(
                 RegionDef(
                     id=f"tile-{item.id}-icon",

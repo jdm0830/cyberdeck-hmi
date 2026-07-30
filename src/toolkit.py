@@ -52,6 +52,7 @@ def _menu_item(cat: ToolCategory) -> MenuItem:
             label=tool.label,
             icon=cat.icon_for(tool) or "",
             color=cat.hue_for(tool) or "",
+            about=tool.about,
             type="command",
             exec=tool.spec[0],
             terminal=tool.terminal,

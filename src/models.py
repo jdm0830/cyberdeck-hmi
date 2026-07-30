@@ -99,6 +99,7 @@ class MenuItem(_Base):
     label: str
     icon: str = ""
     color: str = ""
+    about: str = ""  # one-line description for the fb tool-detail screen
     type: Literal["submenu", "command", "internal"]
     exec: str | None = None
     working_directory: str | None = None

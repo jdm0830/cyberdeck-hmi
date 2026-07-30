@@ -319,3 +319,11 @@ _DRAWERS = {
     "jobs": _draw_jobs,
     "dot": _draw_dot,
 }
+
+# The ~150 tool + chrome glyphs live in per-family modules under `glyphs/`
+# (kept out of this file so each family stays reviewable). Fold them in beside
+# the chrome drawers above; a name collision between the two is a bug.
+from src.fb.glyphs import DRAWERS as _GLYPH_DRAWERS  # noqa: E402  (avoid import cycle)
+
+for _name, _drawer in _GLYPH_DRAWERS.items():
+    _DRAWERS.setdefault(_name, _drawer)

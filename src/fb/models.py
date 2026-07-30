@@ -161,6 +161,7 @@ class ItemDef(BaseModel):
     color: str | None = None
     badge: str | None = None
     icon: str | None = None  # drawn icon name shown left of the label
+    icon_color: str | None = None  # hue for the icon alone (label keeps `color`)
 
 
 class ScreenDef(BaseModel):

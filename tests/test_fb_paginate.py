@@ -107,6 +107,50 @@ def test_item_icon_becomes_an_icon_region_beside_the_label() -> None:
     assert icon.rect[0] < label.rect[0]  # icon sits left of the label
 
 
+def test_icon_color_tints_the_glyph_not_the_label() -> None:
+    s = ScreenDef.model_validate(
+        {
+            "id": "s",
+            "regions": [
+                {"id": "grid", "rect": [0, 0, 320, 200], "grid": {"columns": 1, "rows": 1}}
+            ],
+            "items": [
+                {
+                    "id": "nmap",
+                    "label": "nmap",
+                    "action": "noop",
+                    "icon": "radar-sweep",
+                    "icon_color": "#ff6b57",
+                    "color": "text",
+                }
+            ],
+        }
+    ).resolve()
+    page = expand(s, 0)
+    icon = next(r for r in page.regions if r.id == "tile-nmap-icon")
+    label = next(r for r in page.regions if r.id == "tile-nmap-label")
+    assert icon.icon["color"] == "#ff6b57"  # glyph carries its own hue
+    assert label.text["color"] == "text"  # label keeps the item colour
+
+
+def test_bare_color_still_tints_both_icon_and_label() -> None:
+    """Back-compat: an item with `color` but no `icon_color` colours both."""
+    s = ScreenDef.model_validate(
+        {
+            "id": "s",
+            "regions": [
+                {"id": "grid", "rect": [0, 0, 320, 200], "grid": {"columns": 1, "rows": 1}}
+            ],
+            "items": [{"id": "x", "label": "X", "action": "n", "icon": "wifi", "color": "accent"}],
+        }
+    ).resolve()
+    page = expand(s, 0)
+    icon = next(r for r in page.regions if r.id == "tile-x-icon")
+    label = next(r for r in page.regions if r.id == "tile-x-label")
+    assert icon.icon["color"] == "accent"
+    assert label.text["color"] == "accent"
+
+
 def test_page_placeholders_substituted() -> None:
     extra = [
         {
