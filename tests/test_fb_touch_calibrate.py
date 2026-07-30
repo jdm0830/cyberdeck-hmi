@@ -211,3 +211,29 @@ def test_crosshair_matches_the_ring_colour():
     ring = canvas.draw.ellipse.call_args_list[0].kwargs.get("outline")
     lines = [c.kwargs.get("fill") for c in canvas.draw.line.call_args_list]
     assert lines and all(c == ring for c in lines), "crosshair must match the ring"
+
+
+def test_verify_does_not_pay_the_calibration_settle():
+    """Verify has no targets to overrun, so it must not eat the 0.45s dead time.
+
+    With the calibration settle applied, each verify tap took ~1s to paint its
+    dot and taps could be made faster than the tool responded.
+    """
+    import inspect
+
+    from deploy import fb_touch_calibrate as cal
+
+    assert cal.VERIFY_SETTLE_SECONDS < cal.TAP_SETTLE_SECONDS
+    assert cal.VERIFY_SETTLE_SECONDS <= 0.10, "verify must feel immediate"
+    assert "VERIFY_SETTLE_SECONDS" in inspect.getsource(cal._verify)
+
+
+def test_settle_is_a_parameter_not_a_constant():
+    """The window is per-caller: calibration needs it, verify does not."""
+    import inspect
+
+    from deploy import fb_touch_calibrate as cal
+
+    params = inspect.signature(cal._collect_tap).parameters
+    assert "settle" in params
+    assert params["settle"].default == cal.TAP_SETTLE_SECONDS

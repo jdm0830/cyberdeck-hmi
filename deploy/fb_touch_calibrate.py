@@ -161,6 +161,10 @@ TAP_MIN_SAMPLES = 4  # a single-frame blip is not a tap
 TAP_MIN_SECONDS = 0.05  # neither is a contact shorter than 50 ms
 TAP_MAX_SPREAD = 400  # raw ADC units; wider means a drag, not a point
 TAP_SETTLE_SECONDS = 0.45  # ignore everything for this long after accepting one
+# Verify mode has NO targets to overrun — a stray tap there paints a dot and
+# costs nothing, so it does not want the settle window. At 0.45 s each tap felt
+# like a second of lag and taps could be made faster than dots appeared.
+VERIFY_SETTLE_SECONDS = 0.05
 
 
 def _tap_qualifies(n_samples: int, duration: float, spread: int) -> bool:
@@ -175,16 +179,22 @@ def _tap_qualifies(n_samples: int, duration: float, spread: int) -> bool:
     )
 
 
-def _collect_tap(touch, buttons=None, on_state=None) -> tuple[int, int] | None:  # noqa: ANN001
+def _collect_tap(  # noqa: ANN001
+    touch, buttons=None, on_state=None, settle: float = TAP_SETTLE_SECONDS
+) -> tuple[int, int] | None:
     """Block until one *deliberate* press+release; return the averaged raw (x, y).
 
     Rejects blips, brushes and drags (see :func:`_tap_qualifies`) and then ignores
     input for :data:`TAP_SETTLE_SECONDS`, so a release bounce or a stray second
     tap cannot fall through onto the next target.
 
-    ``on_state(state)`` is called as the target changes between idle / hooked /
-    accepted, so the UI can show that a tap landed — there is no tactile feedback
-    on this panel and the settle window is deliberately dead time.
+    ``on_state(state)`` is called as the target changes between ready / hooked /
+    accepted / wait, so the UI can show that a tap landed — there is no tactile
+    feedback on this panel and the settle window is deliberately dead time.
+
+    *settle* is how long input is ignored after an accepted tap. It exists so a
+    release bounce cannot fall through onto the NEXT calibration target; verify
+    mode has no targets and passes :data:`VERIFY_SETTLE_SECONDS` instead.
 
     Returns ``None`` if ``esc`` is pressed on the buttons device (abort).
     """
@@ -240,7 +250,8 @@ def _collect_tap(touch, buttons=None, on_state=None) -> tuple[int, int] | None: 
                             # Grey for the settle window so "do not tap yet" is
                             # visible rather than implied by an unresponsive UI.
                             _state(TARGET_WAIT)
-                            _drain(sel, touch, buttons, TAP_SETTLE_SECONDS)
+                            if settle > 0:
+                                _drain(sel, touch, buttons, settle)
                             return result
                         # Not a real tap. Drop it, drop back to grey, and keep
                         # waiting on this target rather than advancing on a brush.
@@ -300,7 +311,7 @@ def _verify(fb, canvas, font, touch, buttons, cal) -> None:  # noqa: ANN001
     canvas.draw.text((10, 6), msg, font=font, fill=text)
     fb.blit_full(canvas.to_rgb565())
     while True:
-        raw = _collect_tap(touch, buttons)
+        raw = _collect_tap(touch, buttons, settle=VERIFY_SETTLE_SECONDS)
         if raw is None:
             return
         px, py = raw_to_pixel(raw[0], raw[1], cal, fb.width, fb.height)
