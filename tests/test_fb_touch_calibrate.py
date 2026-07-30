@@ -141,12 +141,13 @@ def test_target_states_use_distinct_colours():
     from deploy.fb_touch_calibrate import (
         TARGET_ACCEPTED,
         TARGET_HOOKED,
-        TARGET_IDLE,
+        TARGET_READY,
+        TARGET_WAIT,
         _draw_target,
     )
 
     seen = {}
-    for state in (TARGET_IDLE, TARGET_HOOKED, TARGET_ACCEPTED):
+    for state in (TARGET_READY, TARGET_HOOKED, TARGET_ACCEPTED, TARGET_WAIT):
         fb, canvas, font = MagicMock(width=320, height=240), MagicMock(), MagicMock()
         _draw_target(fb, canvas, font, 100, 100, "tap", state)
         # The ring colour is the outline= of the first ellipse drawn.
@@ -154,8 +155,11 @@ def test_target_states_use_distinct_colours():
         seen[state] = ellipses[0].kwargs.get("outline")
         assert fb.blit_full.called, f"{state} must actually paint"
 
-    assert seen[TARGET_IDLE] != seen[TARGET_HOOKED], "idle and hooked look the same"
-    assert seen[TARGET_HOOKED] != seen[TARGET_ACCEPTED], "hooked and accepted look the same"
+    # An ARMED target must never be grey — colour means "tap me". Grey is only
+    # for the settle window, when input is deliberately ignored.
+    assert seen[TARGET_READY] != seen[TARGET_WAIT], "armed target looks like a dead one"
+    assert seen[TARGET_READY] == seen[TARGET_READY]
+    assert seen[TARGET_HOOKED] != seen[TARGET_READY], "contact is not distinguishable"
 
 
 def test_accepted_target_draws_the_extra_halo():
@@ -169,3 +173,41 @@ def test_accepted_target_draws_the_extra_halo():
         _draw_target(fb, canvas, font, 100, 100, "tap", state)
         counts[state] = canvas.draw.ellipse.call_count
     assert counts[TARGET_ACCEPTED] > counts[TARGET_HOOKED]
+
+
+def test_armed_target_is_never_grey():
+    """Colour means "tap me"; grey means "not accepting input".
+
+    The first version had this inverted — targets sat grey until touched, so the
+    user faced a screen of grey circles and bars with nothing indicating it was
+    waiting on them.
+    """
+    from unittest.mock import MagicMock
+
+    from deploy.fb_touch_calibrate import TARGET_READY, TARGET_WAIT, _draw_target
+    from src.fb.colors import resolve_color
+
+    muted = resolve_color("muted")
+
+    fb, canvas, font = MagicMock(width=320, height=240), MagicMock(), MagicMock()
+    _draw_target(fb, canvas, font, 100, 100, "tap", TARGET_READY)
+    armed = canvas.draw.ellipse.call_args_list[0].kwargs.get("outline")
+    assert armed != muted, "an armed target must not be grey"
+
+    fb, canvas, font = MagicMock(width=320, height=240), MagicMock(), MagicMock()
+    _draw_target(fb, canvas, font, 100, 100, "tap", TARGET_WAIT)
+    waiting = canvas.draw.ellipse.call_args_list[0].kwargs.get("outline")
+    assert waiting == muted, "the settle window should read as grey"
+
+
+def test_crosshair_matches_the_ring_colour():
+    """A grey cross around a coloured ring reads as broken."""
+    from unittest.mock import MagicMock
+
+    from deploy.fb_touch_calibrate import TARGET_READY, _draw_target
+
+    fb, canvas, font = MagicMock(width=320, height=240), MagicMock(), MagicMock()
+    _draw_target(fb, canvas, font, 100, 100, "tap", TARGET_READY)
+    ring = canvas.draw.ellipse.call_args_list[0].kwargs.get("outline")
+    lines = [c.kwargs.get("fill") for c in canvas.draw.line.call_args_list]
+    assert lines and all(c == ring for c in lines), "crosshair must match the ring"

@@ -99,24 +99,27 @@ def solve_cal(
 # ── on-glass driver (deck only: needs /dev/fb0 + evdev) ──────────────────────
 
 
-# Target states, and what the user learns from each. A calibration tap gives no
-# tactile feedback and the settle window is deliberately dead, so without this the
-# only way to know whether a tap registered is to watch whether the target moves.
-#   idle     grey            "waiting for you"
-#   hooked   accent          "contact — I can see your finger"
-#   accepted accent2 filled  "got it, lift off"
-TARGET_IDLE = "idle"
+# Target states. COLOUR MEANS ACTIONABLE, grey means do not touch yet — a target
+# you are meant to tap must never be grey, or the user is left staring at a dead-
+# looking screen wondering whether the tool has hung.
+#   ready     accent          "armed — tap this now"
+#   hooked    accent2         "contact, collecting"
+#   accepted  accent2 + halo  "got it, lift off"
+#   wait      grey            "settling, input ignored"  (only between targets)
+TARGET_READY = "ready"
 TARGET_HOOKED = "hooked"
 TARGET_ACCEPTED = "accepted"
+TARGET_WAIT = "wait"
 
 
 def _draw_target(  # noqa: ANN001
-    fb, canvas, font, px: int, py: int, prompt: str, state: str = TARGET_IDLE
+    fb, canvas, font, px: int, py: int, prompt: str, state: str = TARGET_READY
 ) -> None:
     """Paint a crosshair + ring target at (px, py) with a prompt, and blit.
 
-    *state* colours the target: grey until the panel reports contact, accent while
-    a touch is being collected, accent2 once it has been accepted.
+    *state* colours the whole target, crosshair included. An armed target is
+    ACCENT, not grey: colour means "tap me". Grey is reserved for the settle
+    window between targets, when input is being deliberately ignored.
     """
     from src.fb.colors import resolve_color
 
@@ -124,17 +127,18 @@ def _draw_target(  # noqa: ANN001
     bg = resolve_color("bg")
     muted = resolve_color("muted")
     text = resolve_color("text")
-    if state == TARGET_HOOKED:
-        ring = resolve_color("accent")
-    elif state == TARGET_ACCEPTED:
+    if state == TARGET_WAIT:
+        ring = muted  # grey ONLY here: settling, not accepting input
+    elif state in (TARGET_HOOKED, TARGET_ACCEPTED):
         ring = resolve_color("accent2")
     else:
-        ring = muted  # grey: nothing has touched it yet
+        ring = resolve_color("accent")  # armed and waiting for the tap
     canvas.fill_rect(0, 0, w, h, bg)
     draw = canvas.draw
-    # thin full-length crosshair so the eye is led straight to the target
-    draw.line((0, py, w, py), fill=muted, width=1)
-    draw.line((px, 0, px, h), fill=muted, width=1)
+    # Crosshair takes the state colour too — a grey cross around a coloured ring
+    # reads as broken. Full-length so the eye is led straight to the target.
+    draw.line((0, py, w, py), fill=ring, width=1)
+    draw.line((px, 0, px, h), fill=ring, width=1)
     r = 16
     draw.ellipse((px - r, py - r, px + r, py + r), outline=ring, width=3)
     draw.ellipse((px - 3, py - 3, px + 3, py + 3), fill=ring)
@@ -219,7 +223,7 @@ def _collect_tap(touch, buttons=None, on_state=None) -> tuple[int, int] | None: 
                         started = time.monotonic()
                         _state(TARGET_HOOKED)  # colour up: contact seen
                     elif ev.value == 0 and touching and not xs:
-                        _state(TARGET_IDLE)  # lifted with nothing collected
+                        _state(TARGET_READY)  # lifted with nothing — re-arm
                     touching = ev.value == 1
                 elif ev.type == ecodes.EV_SYN and ev.code == ecodes.SYN_REPORT:
                     if touching:
@@ -233,6 +237,9 @@ def _collect_tap(touch, buttons=None, on_state=None) -> tuple[int, int] | None: 
                             # Show the accept BEFORE the settle drain, so the dead
                             # time reads as confirmation rather than a hang.
                             _state(TARGET_ACCEPTED)
+                            # Grey for the settle window so "do not tap yet" is
+                            # visible rather than implied by an unresponsive UI.
+                            _state(TARGET_WAIT)
                             _drain(sel, touch, buttons, TAP_SETTLE_SECONDS)
                             return result
                         # Not a real tap. Drop it, drop back to grey, and keep
@@ -240,7 +247,7 @@ def _collect_tap(touch, buttons=None, on_state=None) -> tuple[int, int] | None: 
                         xs.clear()
                         ys.clear()
                         started = 0.0
-                        _state(TARGET_IDLE)
+                        _state(TARGET_READY)  # rejected: re-arm, still tappable
 
 
 def _drain(sel, touch, buttons, seconds: float) -> None:  # noqa: ANN001
@@ -325,7 +332,7 @@ def main(argv: list[str] | None = None) -> int:
         samples: list[tuple[int, int]] = []
         for (px, py), name in zip(_targets(fb.width, fb.height, args.inset), CORNERS, strict=True):
             prompt = f"Tap the target: {name}"
-            _draw_target(fb, canvas, font, px, py, prompt, TARGET_IDLE)
+            _draw_target(fb, canvas, font, px, py, prompt, TARGET_READY)
 
             # Repaint on every state change so the target is grey until the panel
             # reports contact, colours while the touch is being collected, and
