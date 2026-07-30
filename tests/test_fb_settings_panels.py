@@ -441,11 +441,9 @@ def test_display_page_offers_touch_calibration():
     ]
     assert "set:display:calibrate" in actions
 
-    # It goes through systemd, not an in-process exec: the calibrator needs sole
-    # ownership of /dev/fb0, which the HMI is currently holding.
-    cmd = set_command("display:calibrate")
-    assert cmd is not None
-    assert "fb-calibrate" in cmd[0]
+    # It is handled by the runtime as a screen, NOT returned as a shell command:
+    # the HMI already owns the framebuffer, so there is nothing to hand over.
+    assert set_command("display:calibrate") is None
 
 
 def test_display_page_reports_whether_touch_is_calibrated(monkeypatch):
