@@ -452,6 +452,12 @@ class Runtime:
         """
         if self.modal is not None or self.screen is None:
             return  # freeze while a dialog owns the screen
+        if self.calibration is not None:
+            # Calibration paints the whole panel directly, so the live status
+            # strip must not repaint over it. The WiFi icon sits in the top-right
+            # corner — exactly where a calibration target goes — and was drawing
+            # over the target the user was being asked to tap.
+            return
         now = self._now() if now is None else now
         self._refresh_statusbar(now)
         boxes: list[tuple[int, int, int, int]] = []

@@ -69,8 +69,8 @@ def test_targets_are_inset_from_every_edge():
 
 def _runtime():
     """A runtime parked on the menu, using the shared fakes."""
-    from tests.test_fb_runtime import SCREENS, FakeFB, FakeReader
     from src.fb.runtime import Runtime
+    from tests.test_fb_runtime import SCREENS, FakeFB, FakeReader
 
     rt = Runtime(FakeFB(), FakeReader(), screens_dir=SCREENS)
     rt.show(SCREENS / "menu.yaml", push=False)
@@ -116,3 +116,31 @@ def test_back_before_finishing_aborts_without_saving(monkeypatch):
     rt.handle(Back())
     assert rt.calibration is None
     assert not written, "an incomplete calibration must not be saved"
+
+
+def test_status_bar_does_not_repaint_over_calibration():
+    """The live strip must freeze while calibration owns the panel.
+
+    The WiFi icon lives in the top-right corner — the same place as a calibration
+    target — and its animation tick was drawing over the target being aimed at.
+    """
+    rt = _runtime()
+    rt.dispatch("set:display:calibrate")
+    before = rt.fb.full_blits + len(rt.fb.rect_blits)
+    for i in range(20):
+        rt.tick(now=1000.0 + i)  # well past any refresh interval
+    after = rt.fb.full_blits + len(rt.fb.rect_blits)
+    assert after == before, "tick painted while calibration owned the screen"
+
+
+def test_status_bar_resumes_after_calibration_exits():
+    """Freezing must be scoped to calibration, not left latched on."""
+    from src.fb.input import Back
+
+    rt = _runtime()
+    rt.dispatch("set:display:calibrate")
+    rt.handle(Back())
+    assert rt.calibration is None
+    # tick() must be live again — it should not raise and should be permitted to
+    # paint; we assert the guard is gone rather than a specific blit count.
+    rt.tick(now=2000.0)
