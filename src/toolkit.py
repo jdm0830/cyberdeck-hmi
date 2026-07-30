@@ -108,7 +108,6 @@ TOOLKIT: list[tuple[str, str, str, list[tuple[str, str, Spec]]]] = [
         ("airodump", "airodump-ng (ref)", cap("airodump-ng --help 2>&1 | head -n 25")),
         ("aircrack", "aircrack-ng (ref)", cap("aircrack-ng --help 2>&1 | head -n 25")),
         ("wifite", "wifite", term("sudo wifite")),
-        ("kismet", "kismet", term("sudo kismet")),
         ("reaver", "reaver (ref)", cap("reaver -h 2>&1 | head -n 25")),
         ("bully", "bully (ref)", cap("bully 2>&1 | head -n 25")),
         ("mdk4", "mdk4 (ref)", cap("mdk4 --help 2>&1 | head -n 25")),
@@ -160,7 +159,6 @@ TOOLKIT: list[tuple[str, str, str, list[tuple[str, str, Spec]]]] = [
         ("rtlpower", "rtl_power (1 scan)", cap("rtl_power -f 433M:435M:1k -i 1 -1 /dev/stdout")),
         ("rtltest", "rtl_test (live)", term("rtl_test")),
         ("hackrf", "hackrf_info", cap("hackrf_info 2>&1")),
-        ("dump1090", "dump1090 (ADS-B)", term("dump1090-fa --interactive")),
     ]),
     ("system", "System", "🖥", [
         ("htop", "htop", term("htop")),

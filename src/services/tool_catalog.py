@@ -44,7 +44,6 @@ TOOL_PACKAGES: dict[str, str] = {
     "rtl_test": "rtl-sdr",
     "rtl_fm": "rtl-sdr",
     "hackrf_info": "hackrf",
-    "dump1090-fa": "dump1090-fa",
     # Net tools (one package provides several binaries)
     "ifconfig": "net-tools",
     "netstat": "net-tools",
@@ -198,7 +197,6 @@ MANUAL_INSTALL: dict[str, str] = {
     "msfvenom": "Kali-only - not in Debian",
     "beef-xss": "Kali-only - not in Debian",
     "setoolkit": "Kali-only - not in Debian",
-    "kismet": "unsatisfiable dependencies on arm64",
     "theHarvester": "needs Kali's Python stack - install in a venv",
 }
 
