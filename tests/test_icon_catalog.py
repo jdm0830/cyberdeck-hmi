@@ -69,6 +69,22 @@ def test_every_tool_icon_renders_non_blank() -> None:
             assert painted > 8, f"{cat.id}/{tool.id} glyph {glyph!r} rendered near-blank"
 
 
+def test_authored_screen_icons_all_resolve() -> None:
+    """Every `icon:` in a screens/*.yaml item names a real drawer."""
+    from pathlib import Path
+
+    from src.fb.loader import load_screen
+
+    registry = set(icons.icon_names())
+    missing: list[str] = []
+    for path in sorted(Path("screens").glob("*.yaml")):
+        screen = load_screen(path)
+        for item in screen.items:
+            if item.icon and item.icon not in registry:
+                missing.append(f"{path.name}:{item.id} -> {item.icon}")
+    assert not missing, missing
+
+
 def test_shared_glyph_is_one_drawer_across_categories() -> None:
     """`spider-web` & friends: reused name, single drawer, tinted per use."""
     from src.fb.glyphs import DRAWERS

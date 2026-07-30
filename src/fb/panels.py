@@ -35,7 +35,9 @@ def controls_screen() -> dict[str, Any]:
     air = qc.airplane_engaged(states)
     vol = qc.get_volume()
 
-    def tile(tid: str, label: str, action: str, *, on: bool, warn: bool = False) -> dict:
+    def tile(
+        tid: str, label: str, action: str, icon: str, hue: str, *, on: bool, warn: bool = False
+    ) -> dict:
         fill = ("accent2" if warn else "accent") if on else "surface"
         return {
             "id": tid,
@@ -43,15 +45,30 @@ def controls_screen() -> dict[str, Any]:
             "action": action,
             "fill": fill,
             "color": "bg" if on else "text",
+            "icon": icon,
+            "icon_color": hue,
         }
 
     items = [
-        tile("wifi", f"Wi-Fi {wifi_txt}", "ctl:wifi", on=wifi_on),
-        tile("bt", f"Bluetooth {bt_txt}", "ctl:bluetooth", on=bt_on),
+        tile("wifi", f"Wi-Fi {wifi_txt}", "ctl:wifi", "wifi", "#5cff8f", on=wifi_on),
+        tile("bt", f"Bluetooth {bt_txt}", "ctl:bluetooth", "bluetooth", "#4a9eff", on=bt_on),
         tile(
-            "air", "Airplane " + ("ON" if air else "OFF"), "ctl:airplane", on=bool(air), warn=True
+            "air",
+            "Airplane " + ("ON" if air else "OFF"),
+            "ctl:airplane",
+            "plane",
+            "#ffb800",
+            on=bool(air),
+            warn=True,
         ),
-        tile("vol", f"Volume {vol}%" if vol is not None else "Volume —", "ctl:volume", on=False),
+        tile(
+            "vol",
+            f"Volume {vol}%" if vol is not None else "Volume —",
+            "ctl:volume",
+            "speaker",
+            "#c792ff",
+            on=False,
+        ),
     ]
     return {
         "id": "controls",
@@ -96,15 +113,32 @@ def network_screen() -> dict[str, Any]:
                 "text": {"value": "✖  offline", "color": "accent2", "size": 14, "align": "left"},
             }
         )
+    # Drawn glyph per interface kind. The network *status-bar* icon collapses
+    # every kind into the one orange RSS mark; here, where there's room for a
+    # row each, a wired link should look different from a wireless one — so
+    # these route through the ordinary drawers (which honour icon_color) rather
+    # than the RSS network path that `wifi`/`eth` names trigger.
+    kind_icon = {
+        "wifi": ("signal-bars", "#5cff8f"),
+        "ethernet": ("socket-outlet", "#3ff0c8"),
+    }
     for i, iface in enumerate(ifaces[:6]):
         y = layout.BODY_Y + 8 + i * row_h
-        label = f"{iface.icon}  {iface.label}"
+        glyph, hue = kind_icon.get(iface.kind, ("nodes-link", "#6cc0ff"))
+        regions.append(
+            {
+                "id": f"ic-{iface.name}",
+                "rect": [x, y + 1, 16, 16],
+                "z": 1,
+                "icon": {"name": glyph, "color": hue},
+            }
+        )
         regions.append(
             {
                 "id": f"if-{iface.name}",
-                "rect": [x, y, 140, 20],
+                "rect": [x + 22, y, 118, 20],
                 "z": 1,
-                "text": {"value": label, "color": "text", "size": 13, "align": "left"},
+                "text": {"value": iface.label, "color": "text", "size": 13, "align": "left"},
             }
         )
         regions.append(

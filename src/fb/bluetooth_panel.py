@@ -60,11 +60,27 @@ def bluetooth_screen() -> dict[str, Any]:
     devices.sort(key=lambda d: (_STATUS_ORDER[status(d[0])], d[1].lower()))
 
     items: list[dict[str, Any]] = [
-        {"id": "scan", "label": "Scan", "action": "bt:scan", "fill": "accent", "color": "bg"},
-        {"id": "refresh", "label": "Refresh", "action": "bt:refresh"},
+        {
+            "id": "scan",
+            "label": "Scan",
+            "action": "bt:scan",
+            "fill": "accent",
+            "color": "bg",
+            "icon": "scan-ring",
+            "icon_color": "#4a9eff",
+        },
+        {
+            "id": "refresh",
+            "label": "Refresh",
+            "action": "bt:refresh",
+            "icon": "reboot",
+            "icon_color": "#4a9eff",
+        },
     ]
     _ACTION = {"connected": "bt:disconnect:", "paired": "bt:connect:", "new": "bt:pair:"}
     _BADGE = {"connected": "conn", "paired": "pair", "new": "new"}
+    # A connected device reads green; paired/new stay the adapter blue.
+    _HUE = {"connected": "#5cff8f", "paired": "#4a9eff", "new": "#4a9eff"}
     for mac, name in devices:
         st = status(mac)
         items.append(
@@ -75,6 +91,8 @@ def bluetooth_screen() -> dict[str, Any]:
                 "badge": _BADGE[st],
                 "fill": "accent" if st == "connected" else "surface",
                 "color": "bg" if st == "connected" else "text",
+                "icon": "bluetooth",
+                "icon_color": _HUE[st],
             }
         )
     return {

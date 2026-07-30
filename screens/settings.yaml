@@ -10,12 +10,12 @@ regions:
     rect: [BODY_X, BODY_Y, BODY_W, BODY_H]
     grid: { columns: GRID_COLS, rows: GRID_ROWS, gap: GAP, tile_fill: surface, tile_color: text, text_size: 13 }
 items:
-  - { id: sysinfo, label: "▦ System Info", action: "screen:sysinfo" }
-  - { id: display, label: "☀ Display", action: "screen:display" }
-  - { id: clock, label: "◷ Clock", action: "screen:clock" }
-  - { id: theme, label: "◈ Theme", action: "screen:theme" }
-  - { id: vpn, label: "⌘ VPN", action: "screen:vpn" }
-  - { id: jobs, label: "⚒ Jobs", action: "screen:jobs" }
-  - { id: saver, label: "☂ Screensaver", action: "screen:screensaver" }
-  - { id: input, label: "⌨ Input", action: "screen:input" }
-  - { id: bluetooth, label: "✷ Bluetooth", action: "screen:bluetooth" }
+  - { id: sysinfo, label: "System Info", action: "screen:sysinfo", icon: monitor, icon_color: "#6cc0ff" }
+  - { id: display, label: "Display", action: "screen:display", icon: sun, icon_color: "#ffd166" }
+  - { id: clock, label: "Clock", action: "screen:clock", icon: clock, icon_color: "#ffd166" }
+  - { id: theme, label: "Theme", action: "screen:theme", icon: palette, icon_color: "#c792ff" }
+  - { id: vpn, label: "VPN", action: "screen:vpn", icon: shield, icon_color: "#5cff8f" }
+  - { id: jobs, label: "Jobs", action: "screen:jobs", icon: jobs, icon_color: "#9d7bff" }
+  - { id: saver, label: "Screensaver", action: "screen:screensaver", icon: moon, icon_color: "#7aa0ff" }
+  - { id: input, label: "Input", action: "screen:input", icon: keyboard, icon_color: "#4cc4ff" }
+  - { id: bluetooth, label: "Bluetooth", action: "screen:bluetooth", icon: bluetooth, icon_color: "#4a9eff" }

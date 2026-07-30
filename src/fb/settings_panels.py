@@ -273,7 +273,9 @@ def display_screen() -> dict[str, Any]:
     # The step size / read-only state rides on the Brightness row rather than a
     # separate hint line: adding the calibrate button used the last of the body,
     # and a row the page already has costs no height.
-    brightness = f"{percent}%  ({BRIGHTNESS_STEP}% steps)" if writable else f"{percent}%  (read-only)"
+    brightness = (
+        f"{percent}%  ({BRIGHTNESS_STEP}% steps)" if writable else f"{percent}%  (read-only)"
+    )
     rows: list[_Row] = [
         ("Device", _clip(device.name, 22), None),
         ("Brightness", brightness, None),
@@ -467,8 +469,17 @@ def jobs_screen(terminals: list[tuple[int, str, bool]] | None = None) -> dict[st
     # A job finishing doesn't repaint this page (it's a snapshot like every other
     # built screen), so give it a way to re-read without leaving and coming back.
     items: list[dict[str, Any]] = [
-        {"id": "refresh", "label": "Refresh", "action": "set:jobs:refresh", "color": "accent"}
+        {
+            "id": "refresh",
+            "label": "Refresh",
+            "action": "set:jobs:refresh",
+            "color": "accent",
+            "icon": "reboot",
+            "icon_color": "#2ee66e",
+        }
     ]
+    # A running job's waveform glows green; a finished one greys out — the icon
+    # carries the same run/done state the badge and label colour do.
     items += [
         {
             "id": f"term-{job_id}",
@@ -476,6 +487,7 @@ def jobs_screen(terminals: list[tuple[int, str, bool]] | None = None) -> dict[st
             "action": f"set:jobs:open:{job_id}",
             "badge": "run" if running else "done",
             "icon": "jobs",
+            "icon_color": "#2ee66e" if running else "#6c6782",
             "color": "text" if running else "muted",
         }
         for job_id, title, running in terminals
@@ -487,6 +499,7 @@ def jobs_screen(terminals: list[tuple[int, str, bool]] | None = None) -> dict[st
             "action": f"set:jobs:kill:{job.pid}",
             "badge": f"pid {job.pid}",
             "icon": "jobs",
+            "icon_color": "#9d7bff",
         }
         for job in jobs
     ]

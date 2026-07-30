@@ -21,6 +21,40 @@ def test_category_ids_match_the_explore_screen() -> None:
     assert tile_ids == set(catalog.category_ids())
 
 
+def test_explore_tiles_carry_the_category_icon_and_hue() -> None:
+    # explore.yaml is hand-authored but must not drift from the toolkit files:
+    # each tile's glyph + hue mirror its category's icon/hue.
+    from src.fb.loader import load_screen
+    from src.tooldata import load_categories
+
+    explore = load_screen("screens/explore.yaml")
+    tiles = {it.id: it for it in explore.items}
+    for cat in load_categories():
+        tile = tiles[cat.id]
+        assert tile.icon == cat.icon, f"{cat.id}: tile icon {tile.icon} != {cat.icon}"
+        assert tile.icon_color == cat.hue, f"{cat.id}: tile hue {tile.icon_color} != {cat.hue}"
+
+
+def test_category_tiles_carry_per_tool_icons() -> None:
+    # The biggest visual win: every tool tile draws its own glyph in its own hue.
+    from src.tooldata import load_categories
+
+    recon = next(c for c in load_categories() if c.id == "recon")
+    page = expand(_built("recon"), 0)
+    icon = next(r for r in page.regions if r.id == "tile-recon-nmap-icon")
+    nmap = next(t for t in recon.tools if t.id == "nmap")
+    assert icon.icon["name"] == nmap.icon
+    assert icon.icon["color"] == nmap.icon_color
+
+
+def test_tool_screen_shows_the_header_icon_and_about() -> None:
+    s = _tool("recon", "recon-nmap")
+    icon = next(r for r in s.regions if r.id == "tool-icon")
+    assert icon.icon["name"] == "radar-sweep"
+    about = next(r for r in s.regions if r.id == "about")
+    assert about.text["value"].startswith("Ping-sweep")
+
+
 def test_category_screen_is_a_valid_paginated_screen() -> None:
     s = _built("recon")
     assert s.id == "cat-recon"

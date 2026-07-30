@@ -9,5 +9,5 @@ regions:
     rect: [BODY_X, BODY_Y, BODY_W, BODY_H]
     grid: { columns: 1, rows: 2, gap: GAP, tile_fill: surface, tile_color: text, text_size: 18 }
 items:
-  - { id: reboot, label: "⟳  Reboot", action: "pow:reboot" }
-  - { id: poweroff, label: "⏻  Power Off", action: "pow:poweroff", fill: accent2, color: bg }
+  - { id: reboot, label: "Reboot", action: "pow:reboot", icon: reboot, icon_color: "#5cff8f" }
+  - { id: poweroff, label: "Power Off", action: "pow:poweroff", fill: accent2, color: bg, icon: power, icon_color: "#ff5c57" }

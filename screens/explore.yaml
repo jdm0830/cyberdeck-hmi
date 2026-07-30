@@ -4,6 +4,10 @@
 # all geometry is layout tokens. Each category tile fires cat:<id>, which the
 # runtime turns into a paginated tool-list screen built from the toolkit data
 # (src/fb/catalog.py).
+#
+# Each tile's icon + icon_color mirror the category's toolkit/<id>.yaml (icon +
+# hue); test_fb_catalog guards both against drift — add a category file and this
+# grid must gain a matching tile with the same glyph and hue.
 id: explore
 background: bg
 chrome: { kind: nav, title: "EXPLORE", accent: accent }
@@ -12,23 +16,23 @@ regions:
     rect: [BODY_X, BODY_Y, BODY_W, BODY_H]
     grid: { columns: GRID_COLS, rows: GRID_ROWS, gap: GAP, tile_fill: surface, tile_color: text, text_size: 13 }
 items:
-  - { id: recon, label: "Recon", action: "cat:recon" }
-  - { id: dns, label: "DNS", action: "cat:dns" }
-  - { id: net, label: "Net Tools", action: "cat:net" }
-  - { id: web, label: "Web", action: "cat:web" }
-  - { id: passwords, label: "Passwords", action: "cat:passwords" }
-  - { id: wifi, label: "Wi-Fi", action: "cat:wifi" }
-  - { id: sniff, label: "Sniff/Spoof", action: "cat:sniff" }
-  - { id: pentest, label: "Exploit", action: "cat:pentest" }
-  - { id: forensics, label: "Forensics", action: "cat:forensics" }
-  - { id: reversing, label: "Reversing", action: "cat:reversing" }
-  - { id: bt, label: "Bluetooth", action: "cat:bt" }
-  - { id: radio, label: "Radio/SDR", action: "cat:radio" }
-  - { id: system, label: "System", action: "cat:system" }
-  - { id: hw, label: "Hardware", action: "cat:hw" }
-  - { id: files, label: "Files", action: "cat:files" }
-  - { id: gps, label: "GPS", action: "cat:gps" }
-  - { id: apps, label: "Apps", action: "cat:apps" }
-  - { id: games, label: "Games", action: "cat:games" }
-  - { id: qr, label: "QR/Encode", action: "cat:qr" }
-  - { id: wordlists, label: "Wordlists", action: "cat:wordlists" }
+  - { id: recon, label: "Recon", action: "cat:recon", icon: crosshair, icon_color: "#ff6b57" }
+  - { id: dns, label: "DNS", action: "cat:dns", icon: globe-pin, icon_color: "#4cc4ff" }
+  - { id: net, label: "Net Tools", action: "cat:net", icon: toolbox, icon_color: "#3ff0c8" }
+  - { id: web, label: "Web", action: "cat:web", icon: shield-scan, icon_color: "#c792ff" }
+  - { id: passwords, label: "Passwords", action: "cat:passwords", icon: key, icon_color: "#ffd166" }
+  - { id: wifi, label: "Wi-Fi", action: "cat:wifi", icon: wifi, icon_color: "#5cff8f" }
+  - { id: sniff, label: "Sniff/Spoof", action: "cat:sniff", icon: shark-fin, icon_color: "#ff9f43" }
+  - { id: pentest, label: "Exploit", action: "cat:pentest", icon: burst, icon_color: "#ff5c57" }
+  - { id: forensics, label: "Forensics", action: "cat:forensics", icon: microscope, icon_color: "#7dff5c" }
+  - { id: reversing, label: "Reversing", action: "cat:reversing", icon: hex-cube, icon_color: "#9d7bff" }
+  - { id: bt, label: "Bluetooth", action: "cat:bt", icon: bluetooth, icon_color: "#4a9eff" }
+  - { id: radio, label: "Radio/SDR", action: "cat:radio", icon: radio-tower, icon_color: "#2bd4c0" }
+  - { id: system, label: "System", action: "cat:system", icon: monitor, icon_color: "#6cc0ff" }
+  - { id: hw, label: "Hardware", action: "cat:hw", icon: chip-with-pins, icon_color: "#ffb84d" }
+  - { id: files, label: "Files", action: "cat:files", icon: folder, icon_color: "#ffd166" }
+  - { id: gps, label: "GPS", action: "cat:gps", icon: satellite, icon_color: "#57e0ff" }
+  - { id: apps, label: "Apps", action: "cat:apps", icon: pencil, icon_color: "#a0ff7d" }
+  - { id: games, label: "Games", action: "cat:games", icon: gamepad, icon_color: "#90ff7d" }
+  - { id: qr, label: "QR/Encode", action: "cat:qr", icon: qr-grid, icon_color: "#d0d0ff" }
+  - { id: wordlists, label: "Wordlists", action: "cat:wordlists", icon: book, icon_color: "#ffc27d" }

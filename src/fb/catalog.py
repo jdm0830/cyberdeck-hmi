@@ -77,7 +77,12 @@ def category_screen(cat_id: str) -> dict[str, Any]:
         label = str(tool.label)
         if not _tool_present(getattr(tool, "exec", "") or ""):
             label = f"{label} ·get"
-        items.append({"id": tool.id, "label": label, "action": f"tool:{cat_id}:{tool.id}"})
+        item = {"id": tool.id, "label": label, "action": f"tool:{cat_id}:{tool.id}"}
+        if tool.icon:
+            item["icon"] = tool.icon
+            if tool.color:
+                item["icon_color"] = tool.color
+        items.append(item)
     return {
         "id": f"cat-{cat_id}",
         "background": "bg",
@@ -188,54 +193,85 @@ def tool_screen(cat_id: str, tool_id: str) -> dict[str, Any]:
         btn_fill = "accent2"
     x, w = layout.BODY_X + 6, layout.BODY_W - 12
     run_h = 46
+    icon_sz = 40
+    # A header band carries the tool's own glyph and its one-line blurb; the
+    # command/status block sits below it. Both header pieces are optional — a
+    # tool with no icon or no `about` just leaves that slot empty.
+    head_y = layout.BODY_Y + 8
+    text_x = x + (icon_sz + 8 if tool.icon else 0)
+    regions: list[dict[str, Any]] = [
+        {
+            "id": "content",
+            "rect": [layout.BODY_X, layout.BODY_Y, layout.BODY_W, layout.BODY_H],
+            "fill": "surface",
+        }
+    ]
+    if tool.icon:
+        icon_spec: dict[str, Any] = {"name": tool.icon, "size": icon_sz}
+        if tool.color:
+            icon_spec["color"] = tool.color
+        regions.append(
+            {
+                "id": "tool-icon",
+                "rect": [x, head_y, icon_sz, icon_sz],
+                "z": 1,
+                "icon": icon_spec,
+            }
+        )
+    if tool.about:
+        regions.append(
+            {
+                "id": "about",
+                "rect": [text_x, head_y, x + w - text_x, icon_sz],
+                "z": 1,
+                "text": {"value": tool.about, "color": "text", "size": 11, "align": "left"},
+            }
+        )
+    body_y = head_y + icon_sz + 8
+    regions += [
+        {
+            "id": "cmd-label",
+            "rect": [x, body_y, w, 12],
+            "z": 1,
+            "text": {"value": "COMMAND", "color": "muted", "size": 9, "align": "left"},
+        },
+        {
+            "id": "cmd",
+            "rect": [x, body_y + 14, w, 20],
+            "z": 1,
+            "text": {
+                "value": command or "(none)",
+                "color": "text",
+                "size": 12,
+                "align": "left",
+            },
+        },
+        {
+            "id": "status",
+            "rect": [x, body_y + 40, w, 16],
+            "z": 1,
+            "text": {"value": status, "color": status_color, "size": 12, "align": "left"},
+        },
+        {
+            "id": "btn-run",
+            "rect": [x, layout.BOTTOMBAR_Y - run_h - 6, w, run_h],
+            "z": 2,
+            "fill": btn_fill,
+            # Not plain "RUN": for an installed tool the button opens the
+            # line editor on this command first, and the label says so
+            # before the tap. For a missing one it installs instead.
+            "text": {
+                "value": btn_label,
+                "color": "bg" if btn_fill != "surface2" else "muted",
+                "size": 16 if len(btn_label) > 11 else 18,
+                "align": "center",
+            },
+            "touch": {"action": btn_action},
+        },
+    ]
     return {
         "id": f"tool-{tool_id}",
         "background": "bg",
         "chrome": {"kind": "standard", "title": str(tool.label), "accent": "accent"},
-        "regions": [
-            {
-                "id": "content",
-                "rect": [layout.BODY_X, layout.BODY_Y, layout.BODY_W, layout.BODY_H],
-                "fill": "surface",
-            },
-            {
-                "id": "cmd-label",
-                "rect": [x, layout.BODY_Y + 8, w, 12],
-                "z": 1,
-                "text": {"value": "COMMAND", "color": "muted", "size": 9, "align": "left"},
-            },
-            {
-                "id": "cmd",
-                "rect": [x, layout.BODY_Y + 22, w, 20],
-                "z": 1,
-                "text": {
-                    "value": command or "(none)",
-                    "color": "text",
-                    "size": 12,
-                    "align": "left",
-                },
-            },
-            {
-                "id": "status",
-                "rect": [x, layout.BODY_Y + 52, w, 16],
-                "z": 1,
-                "text": {"value": status, "color": status_color, "size": 12, "align": "left"},
-            },
-            {
-                "id": "btn-run",
-                "rect": [x, layout.BOTTOMBAR_Y - run_h - 6, w, run_h],
-                "z": 2,
-                "fill": btn_fill,
-                # Not plain "RUN": for an installed tool the button opens the
-                # line editor on this command first, and the label says so
-                # before the tap. For a missing one it installs instead.
-                "text": {
-                    "value": btn_label,
-                    "color": "bg" if btn_fill != "surface2" else "muted",
-                    "size": 16 if len(btn_label) > 11 else 18,
-                    "align": "center",
-                },
-                "touch": {"action": btn_action},
-            },
-        ],
+        "regions": regions,
     }
