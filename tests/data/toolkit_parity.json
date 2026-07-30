@@ -260,12 +260,6 @@
         "terminal": false
       },
       {
-        "id": "web-commix",
-        "label": "commix (wizard)",
-        "exec": "commix --wizard",
-        "terminal": true
-      },
-      {
         "id": "web-wapiti",
         "label": "wapiti (ref)",
         "exec": "bash -c \"wapiti -h 2>&1 | head -n 30\"",
@@ -319,12 +313,6 @@
         "label": "hashid (ref)",
         "exec": "bash -c \"hashid --help 2>&1 | head -n 20\"",
         "terminal": false
-      },
-      {
-        "id": "passwords-hashidentifier",
-        "label": "hash-identifier",
-        "exec": "hash-identifier",
-        "terminal": true
       }
     ]
   },
@@ -423,12 +411,6 @@
         "label": "arpspoof (ref)",
         "exec": "bash -c \"arpspoof 2>&1 | head -n 20\"",
         "terminal": false
-      },
-      {
-        "id": "sniff-mitmproxy",
-        "label": "mitmproxy",
-        "exec": "mitmproxy",
-        "terminal": true
       },
       {
         "id": "sniff-netsniff",

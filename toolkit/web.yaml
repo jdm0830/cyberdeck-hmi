@@ -62,6 +62,8 @@ tools:
     icon: globe-magnifier
     icon_color: "#9f6bff"
     about: 'Scan WordPress sites for known weaknesses (reference).'
+  # example only: an interactive TUI not installed on the deck, so no tile is
+  # shown. Kept here as a template — drop `example` (and install it) to enable.
   - id: commix
     label: 'commix (wizard)'
     exec: 'commix --wizard'
@@ -69,6 +71,7 @@ tools:
     icon: prompt-needle
     icon_color: "#d8b0ff"
     about: 'Automated command-injection exploitation (wizard).'
+    example: true
   - id: wapiti
     label: 'wapiti (ref)'
     exec: 'wapiti -h 2>&1 | head -n 30'

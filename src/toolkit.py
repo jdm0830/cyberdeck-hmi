@@ -57,7 +57,11 @@ def _menu_item(cat: ToolCategory) -> MenuItem:
             exec=tool.spec[0],
             terminal=tool.terminal,
         )
+        # `example` tools stay in the YAML as templates but never reach the menu
+        # tree, so no tile is built for them anywhere (see docs: the deck hides
+        # TUI tiles for programs it doesn't have installed).
         for tool in cat.tools
+        if not tool.example
     ]
     return MenuItem(
         id=cat.id,

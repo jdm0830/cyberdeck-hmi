@@ -45,6 +45,8 @@ tools:
     icon: mask-band
     icon_color: "#ff7a1a"
     about: 'Poison ARP caches to intercept LAN traffic (reference).'
+  # example only: an interactive TUI not installed on the deck, so no tile is
+  # shown. Kept here as a template — drop `example` (and install it) to enable.
   - id: mitmproxy
     label: 'mitmproxy'
     exec: 'mitmproxy'
@@ -52,6 +54,7 @@ tools:
     icon: proxy-detour
     icon_color: "#ffd199"
     about: 'Interactive intercepting HTTP/HTTPS proxy.'
+    example: true
   - id: netsniff
     label: 'netsniff-ng (ref)'
     exec: 'netsniff-ng --help 2>&1 | head -n 25'

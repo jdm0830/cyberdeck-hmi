@@ -73,6 +73,19 @@ def test_categories_load_and_are_ordered() -> None:
     assert sum(len(c.tools) for c in cats) == 144
 
 
+EXAMPLE_TOOLS = {"web-commix", "passwords-hashidentifier", "sniff-mitmproxy"}
+
+
+def test_example_tools_stay_in_data_but_build_no_tile() -> None:
+    """`example: true` tools load (kept in the YAML) but never reach the menu."""
+    from src.toolkit import build_explore
+
+    in_data = {f"{c.id}-{t.id}" for c in tooldata.load_categories() for t in c.tools}
+    assert in_data >= EXAMPLE_TOOLS, EXAMPLE_TOOLS - in_data  # still defined
+    in_menu = {t.id for c in build_explore() for t in c.items}
+    assert EXAMPLE_TOOLS.isdisjoint(in_menu), EXAMPLE_TOOLS & in_menu  # no tile
+
+
 def test_removed_for_terminal_size() -> None:
     """The 45x12-incompatible tools are gone and nethogs runs in text mode."""
     cats = tooldata.load_categories()

@@ -45,6 +45,7 @@ class ToolDef(BaseModel):
     root: bool = False  # prefix sudo when running
     package: str | None = None  # install override; else derived from the binary
     about: str = ""  # one-line blurb for the tool-detail screen
+    example: bool = False  # kept in the YAML as a template, never shown as a tile
 
     @property
     def command(self) -> str:
