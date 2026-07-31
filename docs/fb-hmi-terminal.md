@@ -1,7 +1,6 @@
 # fb HMI — the terminal / "run" problem (handoff)
 
-**Read `docs/fb-hmi.md` (architecture + locked decisions) and
-`.claude/.../memory/fb-hmi-pagination.md` + `fb-hmi-icons.md` first.** This doc
+**Read `docs/fb-hmi.md` (architecture + locked decisions) first.** This doc
 is specifically about the next chunk: **running tools / giving the HMI a
 terminal**, because fbterm is a dead end and every tool `RUN` / interactive
 action is currently a stub.
@@ -191,7 +190,7 @@ advancing the pyte screen off-panel while the user navigates elsewhere.
 - **Preview a screen** (no deck): `python -m deploy.fb_preview screens/<x>.yaml`
   (`--page N` for grids). `fb0 memory ≠ glass`, so always eyeball on-panel too.
 - **Tests:** `.venv/bin/python -m pytest -q`. **Ruff:** prefix
-  `RUFF_CACHE_DIR=/tmp/claude-1000/ruffcache` (repo `.ruff_cache` is root-owned).
+  `RUFF_CACHE_DIR=/tmp/ruffcache` (repo `.ruff_cache` is root-owned).
   Pre-existing failure `test_dns_and_nettools_present` is unrelated — ignore.
 - **Commits: NO AI attribution / Co-Authored-By (hard user rule).**
 - Preview drawn icons / animations by rendering to PNG/GIF and `SendUserFile` —

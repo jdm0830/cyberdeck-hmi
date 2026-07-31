@@ -57,9 +57,8 @@ re-derive.
 - **Verify layouts** with `python -m deploy.fb_preview screens/<x>.yaml` BEFORE
   deploying; then ask the user to confirm on-panel (can't read the glass).
 - **Tests:** `.venv/bin/python -m pytest -q`. **Ruff:** prefix
-  `RUFF_CACHE_DIR=/tmp/claude-1000/ruffcache` (repo `.ruff_cache` is root-owned).
+  `RUFF_CACHE_DIR=/tmp/ruffcache` (repo `.ruff_cache` is root-owned).
   Pre-existing failure `test_dns_and_nettools_present` is unrelated — ignore.
-- **Commits:** NO AI attribution / Co-Authored-By (hard user rule).
 
 ## Plan (phases; fan out with subagents where marked ∥)
 

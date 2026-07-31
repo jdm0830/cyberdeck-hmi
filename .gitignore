@@ -48,6 +48,3 @@ cyberdeck.yaml.bak
 *.log
 assets/*.txt
 !assets/.gitkeep
-
-# Claude Code local (per-user) settings
-.claude/settings.local.json
