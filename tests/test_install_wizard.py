@@ -331,8 +331,12 @@ class TestBinaryAliases:
         import src.services.tool_catalog as tc
 
         present = {"batcat", "ipython3"}
-        monkeypatch.setattr(tc, "which", lambda n: f"/usr/bin/{n}" if n in present else None, raising=False)
-        monkeypatch.setattr("shutil.which", lambda n, *a, **k: f"/usr/bin/{n}" if n in present else None)
+        monkeypatch.setattr(
+            tc, "which", lambda n: f"/usr/bin/{n}" if n in present else None, raising=False
+        )
+        monkeypatch.setattr(
+            "shutil.which", lambda n, *a, **k: f"/usr/bin/{n}" if n in present else None
+        )
 
         assert tc.resolve_binary("bat") == "batcat"
         assert tc.resolve_binary("ipython") == "ipython3"

@@ -10,10 +10,10 @@ Both sides import the same schema + atomic store so they can't drift:
 ```python
 from cyberdeck_input import InputSettingsStore, InputDeviceConfig, resolve_input_map_path
 
-store = InputSettingsStore()          # resolves $CYBERDECK_INPUT_MAP / /etc/cyberdeck / ~/.config
-cfg = store.load()                    # InputDeviceConfig (defaults if missing/invalid)
+store = InputSettingsStore()  # resolves $CYBERDECK_INPUT_MAP / /etc/cyberdeck / ~/.config
+cfg = store.load()  # InputDeviceConfig (defaults if missing/invalid)
 cfg.buttons["A"] = "KEY_ENTER"
-store.save(cfg)                       # atomic write -> daemon hot-reloads
+store.save(cfg)  # atomic write -> daemon hot-reloads
 ```
 
 The daemon installs just this package (no textual):

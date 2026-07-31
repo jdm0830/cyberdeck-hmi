@@ -34,9 +34,7 @@ DEFAULT_INSET = 28
 TAP_MAX_SPREAD = 400
 
 
-def fit_axis(
-    raw_a: float, px_a: int, raw_b: float, px_b: int, size: int
-) -> tuple[int, int, bool]:
+def fit_axis(raw_a: float, px_a: int, raw_b: float, px_b: int, size: int) -> tuple[int, int, bool]:
     """Fit one axis from two (raw, pixel) points; return (raw_min, raw_max, invert).
 
     The targets sit at known INSET pixels, not at the panel's physical corners,
@@ -53,9 +51,7 @@ def fit_axis(
     return int(round(lo)), int(round(hi)), invert
 
 
-def solve_cal(
-    samples: list[tuple[int, int]], size: tuple[int, int], inset: int
-) -> dict[str, Any]:
+def solve_cal(samples: list[tuple[int, int]], size: tuple[int, int], inset: int) -> dict[str, Any]:
     """Build a calibration dict from four corner samples, in CORNERS order."""
     if len(samples) != 4:
         raise ValueError(f"need 4 corner samples, got {len(samples)}")

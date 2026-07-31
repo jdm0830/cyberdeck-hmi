@@ -436,9 +436,7 @@ def test_display_page_offers_touch_calibration():
     from src.fb.settings_panels import display_screen, set_command
 
     scr = display_screen()
-    actions = [
-        r["touch"]["action"] for r in scr["regions"] if isinstance(r.get("touch"), dict)
-    ]
+    actions = [r["touch"]["action"] for r in scr["regions"] if isinstance(r.get("touch"), dict)]
     assert "set:display:calibrate" in actions
 
     # It is handled by the runtime as a screen, NOT returned as a shell command:
@@ -450,7 +448,5 @@ def test_display_page_reports_whether_touch_is_calibrated(monkeypatch):
     from src.fb.settings_panels import display_screen
 
     monkeypatch.setattr("os.path.exists", lambda p: False)
-    values = " ".join(
-        str(r.get("text", {}).get("value", "")) for r in display_screen()["regions"]
-    )
+    values = " ".join(str(r.get("text", {}).get("value", "")) for r in display_screen()["regions"])
     assert "NOT CALIBRATED" in values
