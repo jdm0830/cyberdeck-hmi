@@ -164,6 +164,19 @@ def test_degenerate_span_does_not_divide_by_zero() -> None:
     assert 0 <= x <= 319
 
 
+def test_affine_calibration_corrects_cross_axis_skew() -> None:
+    cal = {
+        **IDENT_CAL,
+        "affine": [0.14, 0.05, -230.0, -0.002, 0.11, -85.0],
+    }
+    assert raw_to_pixel(1600, 2800, cal, 320, 240) == (134, 220)
+
+
+def test_invalid_affine_falls_back_to_axis_mapping() -> None:
+    cal = {**IDENT_CAL, "affine": ["bad", 0, 0, 0, 1, 0]}
+    assert raw_to_pixel(500, 500, cal, 320, 240) == (160, 120)
+
+
 # --- touch taps ---------------------------------------------------------------
 
 
@@ -194,7 +207,7 @@ def test_no_tap_while_finger_still_down() -> None:
     reader.close()
 
 
-def test_tap_uses_touch_down_position_not_drift() -> None:
+def test_tap_uses_median_position_to_reject_noisy_touch_down() -> None:
     dev = FakeDevice(TOUCH_NAME)
     reader = touch_reader(dev)
     dev.push(
@@ -202,14 +215,18 @@ def test_tap_uses_touch_down_position_not_drift() -> None:
         Ev(EV_ABS, ABS_Y, 0),
         Ev(EV_KEY, BTN_TOUCH, 1),
         Ev(EV_SYN, SYN_REPORT, 0),
-        # finger drifts before release
+        # The first report is a displaced contact transient.  Two stable
+        # reports must win instead of sending the tap to a neighbouring key.
+        Ev(EV_ABS, ABS_X, 1000),
+        Ev(EV_ABS, ABS_Y, 1000),
+        Ev(EV_SYN, SYN_REPORT, 0),
         Ev(EV_ABS, ABS_X, 1000),
         Ev(EV_ABS, ABS_Y, 1000),
         Ev(EV_SYN, SYN_REPORT, 0),
         Ev(EV_KEY, BTN_TOUCH, 0),
         Ev(EV_SYN, SYN_REPORT, 0),
     )
-    assert reader.poll(0) == [TouchTap(0, 0)]
+    assert reader.poll(0) == [TouchTap(319, 239, raw=(1000, 1000))]
     reader.close()
 
 

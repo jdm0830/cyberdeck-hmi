@@ -2,16 +2,28 @@
 
 from __future__ import annotations
 
-from src.fb.calibrate import CORNERS, Calibration, fit_axis, solve_cal, targets
+import pytest
+
+from src.fb.calibrate import (
+    POINTS,
+    Calibration,
+    fit_axis,
+    solve_affine,
+    solve_cal,
+    solve_grid_cal,
+    targets,
+)
 
 RAW_CORNERS = [(714, 765), (3627, 711), (3594, 3327), (749, 3431)]
 
 
-def test_collects_four_corners_then_verifies():
+def test_collects_nine_grid_points_then_verifies():
     c = Calibration(320, 240)
     assert c.target == (28, 28)
     assert "TOP-LEFT" in c.label
-    for raw in RAW_CORNERS:
+    pixel_targets = targets(320, 240)
+    raw_grid = [(x * 10 + 100, y * 12 + 200) for x, y in pixel_targets]
+    for raw in raw_grid:
         c.feed(raw)
     assert c.verifying and c.cal is not None
     assert c.target is None  # no target during verify
@@ -61,7 +73,27 @@ def test_restart_discards_everything():
 def test_targets_are_inset_from_every_edge():
     for x, y in targets(320, 240, 28):
         assert 0 < x < 319 and 0 < y < 239
-    assert len(targets(320, 240)) == len(CORNERS)
+    assert len(targets(320, 240)) == len(POINTS) == 9
+
+
+def test_affine_grid_recovers_a_skewed_mapping():
+    pixel_targets = targets(320, 240)
+    # Synthetic raw panel with scale, offset and cross-axis skew.
+    raw = [(10 * x + 2 * y + 100, -x + 12 * y + 200) for x, y in pixel_targets]
+    affine, metrics = solve_affine(raw, pixel_targets)
+    assert metrics["max"] < 1e-6
+    assert len(affine) == 6
+
+    cal = solve_grid_cal(raw, (320, 240), 28)
+    assert cal["affine"] == pytest.approx(affine)
+    assert cal["fit_error_px"]["mean"] < 1e-6
+    # Legacy fields remain for older image readers.
+    assert {"swap_xy", "x_min", "x_max", "y_min", "y_max"} <= cal.keys()
+
+
+def test_affine_fit_rejects_collinear_samples():
+    with pytest.raises(ValueError, match="collinear"):
+        solve_affine([(0, 0), (1, 1), (2, 2)], [(0, 0), (10, 10), (20, 20)])
 
 
 # --- runtime integration ------------------------------------------------------
@@ -95,9 +127,10 @@ def test_calibration_consumes_taps_and_back_saves(monkeypatch):
     rt.dispatch("set:display:calibrate")
     assert rt.calibration is not None, "dispatch must enter calibration"
 
-    for raw in RAW_CORNERS:
+    for x, y in targets(320, 240):
+        raw = (x * 10 + 100, y * 12 + 200)
         rt.handle(TouchTap(0, 0, raw=raw))
-    assert rt.calibration.verifying, "four taps should reach the verify pass"
+    assert rt.calibration.verifying, "nine taps should reach the verify pass"
 
     rt.handle(Back())
     assert rt.calibration is None, "Back must leave the screen"

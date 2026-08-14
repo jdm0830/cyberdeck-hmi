@@ -901,7 +901,7 @@ class Runtime:
     # --- touch calibration ----------------------------------------------------
 
     def _start_calibration(self) -> None:
-        """Enter the calibration screen (four targets, then a verify pass)."""
+        """Enter the calibration screen (3x3 targets, then a verify pass)."""
         from src.fb.calibrate import Calibration
 
         self.calibration = Calibration(self.fb.width, self.fb.height)

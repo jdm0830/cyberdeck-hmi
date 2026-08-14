@@ -127,7 +127,9 @@ sudo cp deploy/fb-hmi.service /etc/systemd/system/ && sudo systemctl enable --no
 ```
 
 `deploy/fb-hmi.service` unbinds `fbcon`, primes the framebuffer, and restarts on
-failure. See `deploy/` for the input daemon and the touch-calibration flow.
+failure. See `deploy/` for the input daemon and
+[`docs/touch-calibration.md`](docs/touch-calibration.md) for the on-device
+calibration flow.
 
 ## Contributing
 

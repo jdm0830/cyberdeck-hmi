@@ -12,11 +12,11 @@ Here it is a *screen*. The runtime already owns the framebuffer, already reads
 touch, and already redraws on demand, so calibration is a small state machine
 over taps the runtime is receiving anyway:
 
-    ready → (4 targets) → verify → done
+    ready → (9 targets) → verify → done
 
-The fit itself (:func:`fit_axis`, :func:`solve_cal`) is pure and has no device or
-framebuffer dependency, so it is unit-tested directly and shared with the
-standalone tool, which is still wanted for a headless first boot.
+The fit itself is pure and has no device or framebuffer dependency, so it is
+unit-tested directly.  A 3x3 grid supplies enough redundancy for a least-squares
+affine fit, correcting cross-axis skew that a two-axis corner fit cannot.
 """
 
 from __future__ import annotations
@@ -27,7 +27,20 @@ import shutil
 from dataclasses import dataclass, field
 from typing import Any
 
+import numpy as np
+
 CORNERS = ("TOP-LEFT", "TOP-RIGHT", "BOTTOM-RIGHT", "BOTTOM-LEFT")
+POINTS = (
+    "TOP-LEFT",
+    "TOP-CENTRE",
+    "TOP-RIGHT",
+    "MIDDLE-LEFT",
+    "CENTRE",
+    "MIDDLE-RIGHT",
+    "BOTTOM-LEFT",
+    "BOTTOM-CENTRE",
+    "BOTTOM-RIGHT",
+)
 DEFAULT_INSET = 28
 # Reject a tap whose raw sample sits absurdly far from the others collected for
 # the same corner — a brush across the panel, not a point.
@@ -52,7 +65,7 @@ def fit_axis(raw_a: float, px_a: int, raw_b: float, px_b: int, size: int) -> tup
 
 
 def solve_cal(samples: list[tuple[int, int]], size: tuple[int, int], inset: int) -> dict[str, Any]:
-    """Build a calibration dict from four corner samples, in CORNERS order."""
+    """Build a legacy axis-aligned calibration from four corner samples."""
     if len(samples) != 4:
         raise ValueError(f"need 4 corner samples, got {len(samples)}")
     width, height = size
@@ -84,14 +97,67 @@ def solve_cal(samples: list[tuple[int, int]], size: tuple[int, int], inset: int)
     }
 
 
-def targets(width: int, height: int, inset: int = DEFAULT_INSET) -> list[tuple[int, int]]:
-    """Target pixel positions in CORNERS order."""
+def corner_targets(width: int, height: int, inset: int = DEFAULT_INSET) -> list[tuple[int, int]]:
+    """Target pixel positions in :data:`CORNERS` order."""
     return [
         (inset, inset),
         (width - 1 - inset, inset),
         (width - 1 - inset, height - 1 - inset),
         (inset, height - 1 - inset),
     ]
+
+
+def targets(width: int, height: int, inset: int = DEFAULT_INSET) -> list[tuple[int, int]]:
+    """Return a row-major 3x3 target grid inset from the panel edges."""
+    xs = (inset, (width - 1) // 2, width - 1 - inset)
+    ys = (inset, (height - 1) // 2, height - 1 - inset)
+    return [(x, y) for y in ys for x in xs]
+
+
+def solve_affine(
+    samples: list[tuple[int, int]], pixels: list[tuple[int, int]]
+) -> tuple[list[float], dict[str, float]]:
+    """Fit raw touch coordinates to panel pixels with least squares.
+
+    Returns the six coefficients consumed by ``raw_to_pixel`` and useful fit
+    diagnostics in pixels.  At least three non-collinear points are required;
+    the calibration screen uses nine to reduce the influence of tap noise.
+    """
+    if len(samples) != len(pixels) or len(samples) < 3:
+        raise ValueError("raw samples and pixel targets must have the same length (at least 3)")
+    matrix = np.asarray([[x, y, 1.0] for x, y in samples], dtype=float)
+    expected = np.asarray(pixels, dtype=float)
+    coefficients, _residuals, rank, _singular = np.linalg.lstsq(matrix, expected, rcond=None)
+    if rank < 3:
+        raise ValueError("touch samples are collinear; cannot fit an affine transform")
+    predicted = matrix @ coefficients
+    errors = np.linalg.norm(predicted - expected, axis=1)
+    affine = [
+        coefficients[0, 0],
+        coefficients[1, 0],
+        coefficients[2, 0],
+        coefficients[0, 1],
+        coefficients[1, 1],
+        coefficients[2, 1],
+    ]
+    metrics = {"mean": float(errors.mean()), "max": float(errors.max())}
+    return [float(value) for value in affine], metrics
+
+
+def solve_grid_cal(
+    samples: list[tuple[int, int]], size: tuple[int, int], inset: int
+) -> dict[str, Any]:
+    """Build a backward-compatible calibration dict from the 3x3 grid."""
+    pixel_targets = targets(*size, inset)
+    if len(samples) != len(pixel_targets):
+        raise ValueError(f"need {len(pixel_targets)} grid samples, got {len(samples)}")
+    # Retain legacy fields for older readers while current readers prefer affine.
+    corners = [samples[index] for index in (0, 2, 8, 6)]
+    calibration = solve_cal(corners, size, inset)
+    affine, metrics = solve_affine(samples, pixel_targets)
+    calibration["affine"] = affine
+    calibration["fit_error_px"] = metrics
+    return calibration
 
 
 def write_cal(cal: dict[str, Any], path: str) -> None:
@@ -130,7 +196,7 @@ class Calibration:
     @property
     def target(self) -> tuple[int, int] | None:
         """Pixel position of the current target, or None once collecting is done."""
-        if self.verifying or self.index >= len(CORNERS):
+        if self.verifying or self.index >= len(POINTS):
             return None
         return targets(self.width, self.height, self.inset)[self.index]
 
@@ -140,7 +206,7 @@ class Calibration:
             return "saved"
         if self.verifying:
             return "VERIFY - tap to check, Back to finish"
-        return f"Tap the target: {CORNERS[self.index]}"
+        return f"Tap the target: {POINTS[self.index]}"
 
     def feed(self, raw: tuple[int, int] | None) -> None:
         """Consume one tap's raw sample.
@@ -153,8 +219,8 @@ class Calibration:
         if self.verifying:
             return  # verify dots are placed by the runtime, which has the cal
         self.samples.append(raw)
-        if len(self.samples) == len(CORNERS):
-            self.cal = solve_cal(self.samples, (self.width, self.height), self.inset)
+        if len(self.samples) == len(POINTS):
+            self.cal = solve_grid_cal(self.samples, (self.width, self.height), self.inset)
             self.verifying = True
 
     def finish(self) -> dict[str, Any] | None:

@@ -41,6 +41,7 @@ import json
 import selectors
 import time
 from dataclasses import dataclass, field
+from statistics import median
 from typing import TYPE_CHECKING, Any, Protocol
 
 if TYPE_CHECKING:
@@ -324,10 +325,25 @@ def load_cal(path: str = DEFAULT_CAL) -> dict:
 def raw_to_pixel(rx: int, ry: int, cal: dict, width: int, height: int) -> tuple[int, int]:
     """Map a raw ADC sample to a 0-based panel pixel.
 
+    A six-value ``affine`` calibration takes precedence when present.  The
+    legacy axis-aligned fields remain supported so existing decks do not need
+    to recalibrate after upgrading.
+
     Same math as the daemon's ``raw_to_cell`` — swap, normalise over the
     clamped span, clamp to 0..1, invert — but scaled to pixels instead of
     1-based terminal cells.
     """
+    affine = cal.get("affine")
+    if isinstance(affine, list) and len(affine) == 6:
+        try:
+            a, b, c, d, e, f = (float(value) for value in affine)
+        except (TypeError, ValueError):
+            pass
+        else:
+            px = min(width - 1, max(0, int(round(a * rx + b * ry + c))))
+            py = min(height - 1, max(0, int(round(d * rx + e * ry + f))))
+            return px, py
+
     if cal["swap_xy"]:
         rx, ry = ry, rx
     xspan = max(1, cal["x_max"] - cal["x_min"])
@@ -475,6 +491,7 @@ class InputReader:
         self._pressed = False
         self._down: tuple[int, int] | None = None
         self._down_raw: tuple[int, int] | None = None
+        self._touch_samples: list[tuple[int, int]] = []
         # keyboard modifier state; pointer accumulators
         self._mods = {"shift": False, "ctrl": False, "alt": False}
         self._ax = 0
@@ -646,7 +663,12 @@ class InputReader:
     # --- per-role decoders ---------------------------------------------------
 
     def _touch_events(self, events: list[Any]) -> list[TouchTap]:
-        """Tap on release, at the calibrated touch-down position (daemon-style)."""
+        """Emit a tap on release at the median position of the whole press.
+
+        ADS7846/XPT2046 panels commonly report a displaced first sample while
+        contact pressure settles.  A median rejects that transient without
+        making a small amount of finger or stylus drift move the final tap.
+        """
         taps: list[TouchTap] = []
         for ev in events:
             if ev.type == EV_ABS:
@@ -660,10 +682,17 @@ class InputReader:
                 if self._pressed and self._down is None:
                     self._down = raw_to_pixel(self._rx, self._ry, self.cal, self.width, self.height)
                     self._down_raw = (self._rx, self._ry)
+                    self._touch_samples = [(self._rx, self._ry)]
+                elif self._pressed and self._down is not None:
+                    self._touch_samples.append((self._rx, self._ry))
                 elif not self._pressed and self._down is not None:
-                    taps.append(TouchTap(*self._down, raw=self._down_raw))
+                    raw_x = int(round(median(x for x, _ in self._touch_samples)))
+                    raw_y = int(round(median(y for _, y in self._touch_samples)))
+                    point = raw_to_pixel(raw_x, raw_y, self.cal, self.width, self.height)
+                    taps.append(TouchTap(*point, raw=(raw_x, raw_y)))
                     self._down = None
                     self._down_raw = None
+                    self._touch_samples = []
         return taps
 
     def _controller_events(self, events: list[Any]) -> list[Event]:
